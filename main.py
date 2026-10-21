@@ -12,16 +12,13 @@ from datetime import datetime, timezone, timedelta
 CEST = timezone(timedelta(hours=2))
 from dotenv import load_dotenv
 import requests
-import sys
-libs_path = Path(__file__).resolve().parent / "libs" / "scoutmaster_api"
-if str(libs_path) not in sys.path:
-    sys.path.insert(0, str(libs_path))
-from scoutmaster.api import ScoutMasterAPI
 
 # ============================================================
 # ENV + API INIT
 # ============================================================
 load_dotenv()
+
+from libs.scoutmaster_api.scoutmaster.api import ScoutMasterAPI
 
 client_id = os.getenv("SM_CLIENT_ID")
 client_secret = os.getenv("SM_CLIENT_SECRET")
