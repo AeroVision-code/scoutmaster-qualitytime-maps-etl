@@ -59,6 +59,23 @@ class BaseAPI:
         
 
 
+    def _patch(self, endpoint, payload=None):
+        """Internal PATCH request helper."""
+        self._check_auth()
+        try:
+            response = requests.patch(
+                f"{self.host}{endpoint}",
+                headers=self._get_headers(),
+                json=payload or {}
+            )
+            response.raise_for_status()
+            response_json = response.json()
+            return response_json.get("data", response_json)
+        except requests.exceptions.HTTPError as e:
+            raise Exception(f"PATCH request failed: {e} — {e.response.text[:500]}")
+        except requests.exceptions.RequestException as e:
+            raise Exception(f"PATCH request failed: {e}")
+
     def _post(self, endpoint, payload=None, files=None):
         """
         Internal helper to send a POST request to the API.

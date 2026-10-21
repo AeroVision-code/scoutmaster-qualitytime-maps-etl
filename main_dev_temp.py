@@ -1,0 +1,728 @@
+import os
+import json
+import numpy as np
+import pandas as pd
+from scipy.optimize import curve_fit
+import rasterio
+import geopandas as gpd
+from urllib.parse import urlparse
+from pathlib import Path
+from datetime import datetime, timezone, timedelta
+
+CEST = timezone(timedelta(hours=2))
+from dotenv import load_dotenv
+import requests
+import sys
+libs_path = Path(__file__).resolve().parent / "libs" / "scoutmaster_api"
+if str(libs_path) not in sys.path:
+    sys.path.insert(0, str(libs_path))
+from scoutmaster.api import ScoutMasterAPI
+
+# ============================================================
+# ENV + API INIT
+# ============================================================
+load_dotenv()
+
+client_id = os.getenv("SM_CLIENT_ID")
+client_secret = os.getenv("SM_CLIENT_SECRET")
+
+SM_API = ScoutMasterAPI(version="v3", dev=True)
+SM_API.authenticate(client_id=client_id, client_secret=client_secret)
+
+
+# ============================================================
+# CONFIG
+# ============================================================
+LAYER_TYPE_ID = "0685e79a-d5ca-43f8-a634-6068bdbacfab"
+HARVEST_VARIATION_LAYER_TYPE_ID = "a4c30c51-0623-415e-b569-38d43d99d89a"
+PROJECT_ID = "cb5a3629-8ad0-4e47-8906-61d7ba39c204"  # dev: "QualityTime Test" (has "02 A - 1e Tuinstraat Normaal")
+
+TEMP_DIR = Path("./tmp_uploads")
+TEMP_DIR.mkdir(exist_ok=True)
+
+LOG_DIR = Path("./logs")
+LOG_DIR.mkdir(exist_ok=True)
+
+MIN_CONFIDENCE    = 25   # below this → don't publish at all
+CONFIRM_CONFIDENCE = 70  # at or above this → mark as confirmed
+
+EVENT_TYPE_IDS = {
+    "plant":            1,
+    "harvest":          2,
+    "inflection_point": 4,
+}
+
+
+# ============================================================
+# MODEL
+# ============================================================
+def logistic4(x, A, K, r, T0):
+    return A + (K - A) / (1 + np.exp(-r * (x - T0)))
+
+
+# ============================================================
+# CONFIDENCE SCORE
+# ============================================================
+def compute_confidence(df, popt):
+    x = df["tsum"].to_numpy(float)
+    y = df["wdvi"].to_numpy(float)
+    A, K, r, T0 = popt
+
+    # N images
+    n_score = min(100, len(df) * 5)
+
+    # R²
+    y_pred = logistic4(x, *popt)
+    ss_res = np.sum((y - y_pred) ** 2)
+    ss_tot = np.sum((y - np.mean(y)) ** 2)
+    r2 = max(0.0, 1 - ss_res / ss_tot) if ss_tot > 0 else 0.0
+    r2_score = r2 * 100
+
+    # Signal height
+    signal = float(np.max(y) - np.min(y))
+    signal_score = min(100, signal / 0.4 * 100)
+
+    confidence = int(0.25 * n_score + 0.50 * r2_score + 0.25 * signal_score)
+    return confidence
+
+
+# ============================================================
+# ALREADY PROCESSED CHECK
+# ============================================================
+def get_harvest_map(SM_API, field_id):
+    try:
+        layers = SM_API.layers(field_id=field_id, layer_type_id=HARVEST_VARIATION_LAYER_TYPE_ID)
+        if layers is not None and not layers.empty:
+            return layers.iloc[0]
+        return None
+    except:
+        return None
+
+
+def parse_events(raw):
+    """Return events as a list of {"event_type": ..., "date": ...} dicts.
+
+    Handles three formats the API/normaliser may return:
+      - dict  {"plant": "2022-04-03", ...}   (normalised v3)
+      - list  [{"event_type": "plant", ...}]  (raw v3)
+      - str   JSON-encoded version of either  (legacy)
+    """
+    if not raw:
+        return []
+    if isinstance(raw, str):
+        if not raw.strip():
+            return []
+        raw = json.loads(raw)
+    if isinstance(raw, dict):
+        result = []
+        for k, v in raw.items():
+            if isinstance(v, dict):
+                result.append(v)
+            else:
+                result.append({"event_type": k, "date": v})
+        return result
+    result = []
+    for e in raw:
+        if isinstance(e, str):
+            if e.strip():
+                result.append(json.loads(e))
+        else:
+            result.append(e)
+    return result
+
+
+def get_inflection_status(c):
+    try:
+        events = parse_events(c.get("events"))
+        event = next((e for e in events if e.get("event_type") == "inflection_point"), None)
+        if event is None:
+            return None, None
+        return event.get("status"), event.get("date")
+    except Exception:
+        return None, None
+
+
+def plant_date_changed(c, harvest_layer):
+    try:
+        events = parse_events(c.get("events"))
+
+        plant_event = next((e for e in events if e.get("event_type") == "plant"), None)
+        if plant_event is None:
+            return False
+
+        plant_date = pd.to_datetime(plant_event["date"], utc=True)
+        harvest_map_created = pd.to_datetime(harvest_layer["created_at"], utc=True)
+
+        return plant_date > harvest_map_created
+
+    except Exception as e:
+        print(f"   ⚠️ plant date check failed: {e}")
+        return False
+
+
+# ============================================================
+# WDVI
+# ============================================================
+def mean_wdvi_from_path(file_path):
+    try:
+        parsed = urlparse(file_path)
+        ext = Path(parsed.path).suffix.lower().replace(".", "")
+
+        if ext in ["tif", "tiff"]:
+            with rasterio.open(file_path) as src:
+                data = src.read(1, masked=True)
+                if np.ma.count(data) == 0:
+                    return None
+                return float(data.mean())
+
+        if ext == "geojson":
+            gdf = gpd.read_file(file_path)
+            if "DN" not in gdf.columns:
+                return None
+            return float(pd.to_numeric(gdf["DN"], errors="coerce").mean())
+
+    except Exception as e:
+        print("❌ WDVI error:", e)
+        return None
+
+    return None
+
+
+# ============================================================
+# TSUM
+# ============================================================
+def get_tsum_series(SM_API, cultivation_id):
+    print(f"   → TSUM {cultivation_id}")
+
+    try:
+        data = SM_API._get(f"calendars/{cultivation_id}/tsum")
+    except Exception as e:
+        print("❌ TSUM API failed:", e)
+        return None
+
+    if not data or not data.get("tsum"):
+        return None
+
+    df = pd.DataFrame(data["tsum"])
+
+    if "value" in df.columns:
+        df = df.rename(columns={"value": "tsum"})
+    elif "tsum" not in df.columns:
+        return None
+
+    if "date" not in df.columns:
+        return None
+
+    df["date"] = pd.to_datetime(df["date"], errors="coerce", utc=True)
+    df = df.dropna(subset=["date"])
+    df["date"] = df["date"].dt.tz_convert(None)
+
+    return df.sort_values("date")
+
+
+def estimate_t0_date(df_tsum, T0):
+    """Estimate the calendar date when cumulative tsum will reach T0."""
+    df = df_tsum.sort_values("date")
+    tsum_vals = df["tsum"].to_numpy(float)
+    dates = pd.to_datetime(df["date"])
+
+    if T0 <= tsum_vals[-1]:
+        idx = np.searchsorted(tsum_vals, T0)
+        return dates.iloc[min(idx, len(dates) - 1)]
+
+    # Extrapolate: average daily tsum rate over last 30 days
+    recent = df.tail(30)
+    if len(recent) < 2:
+        return dates.iloc[-1]
+    day_span = (recent["date"].iloc[-1] - recent["date"].iloc[0]).days
+    if day_span <= 0:
+        return dates.iloc[-1]
+    rate = (recent["tsum"].iloc[-1] - recent["tsum"].iloc[0]) / day_span
+    if rate <= 0:
+        return dates.iloc[-1]
+    days_ahead = (T0 - tsum_vals[-1]) / rate
+    return dates.iloc[-1] + pd.Timedelta(days=round(days_ahead))
+
+
+def tsum_at_date(df_tsum, cultivation_id, acquired_at):
+    df = df_tsum[df_tsum["cultivation_id"] == cultivation_id]
+    if df.empty:
+        return None
+
+    acquired_at = pd.to_datetime(acquired_at)
+
+    # timezone fix
+    if getattr(acquired_at, "tzinfo", None):
+        acquired_at = acquired_at.tz_convert(None)
+
+    df = df[df["date"] <= acquired_at]
+    if df.empty:
+        return None
+
+    return float(df.iloc[-1]["tsum"])
+
+
+# ============================================================
+# DELETE HARVEST MAP
+# ============================================================
+def delete_harvest_map(SM_API, layer_id):
+    try:
+        r = requests.delete(
+            f"{SM_API.host}layers/{layer_id}",
+            headers=SM_API._get_headers()
+        )
+        r.raise_for_status()
+        print(f"   🗑️ deleted old harvest map (layer {layer_id})")
+    except Exception as e:
+        print(f"   ⚠️ could not delete old harvest map: {e}")
+
+
+# ============================================================
+# UPLOAD HARVEST VARIATION
+# ============================================================
+def upload_harvest_variation(SM_API, row, field_id):
+    print("   ⬆️ uploading harvest variation")
+
+    local_path = None
+
+    try:
+        parsed = urlparse(row["source_url"])
+        ext = Path(parsed.path).suffix
+        file_name = f"{field_id}_{row['acquired_at'].strftime('%Y%m%d')}{ext}"
+        local_path = TEMP_DIR / file_name
+
+        r = requests.get(row["source_url"], stream=True)
+        r.raise_for_status()
+
+        with open(local_path, "wb") as f:
+            for chunk in r.iter_content(8192):
+                f.write(chunk)
+
+        acquired_at_clean = pd.to_datetime(row["acquired_at"]).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        SM_API.layer_create(
+            field_id=field_id,
+            type_id=HARVEST_VARIATION_LAYER_TYPE_ID,
+            acquired_at=acquired_at_clean,
+            file_path=str(local_path)
+        )
+
+        print("   ✅ upload success")
+
+    except Exception as e:
+        print("   ❌ upload failed:", e)
+
+    finally:
+        if local_path and local_path.exists():
+            local_path.unlink()
+
+
+# ============================================================
+# PATCH INFLECTION EVENT
+# ============================================================
+def patch_inflection_event(SM_API, cultivation_id, existing_events, inflection_date, status="predicted", confidence=None):
+    print(f"   📅 patching inflection event → {status} (confidence={confidence})")
+
+    try:
+        events = parse_events(existing_events)
+
+        # Convert to API format: event_type_id (int) + date; drop inflection_point
+        api_events = []
+        for e in events:
+            et = e.get("event_type")
+            if et == "inflection_point":
+                continue
+            eid = e.get("event_type_id") or EVENT_TYPE_IDS.get(et)
+            if eid is None:
+                print(f"   ⚠️ unknown event_type '{et}' — skipped in PATCH")
+                continue
+            api_events.append({"event_type_id": eid, "date": e["date"]})
+
+        # Append new inflection_point event
+        api_events.append({
+            "event_type_id": EVENT_TYPE_IDS["inflection_point"],
+            "date":          pd.to_datetime(inflection_date).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "status":        status,
+            "confidence":    confidence,
+        })
+
+        SM_API._patch(f"calendars/{cultivation_id}", {"events": api_events})
+        print("   ✅ patch success")
+
+    except Exception as e:
+        print("   ❌ patch failed:", e)
+
+
+# ============================================================
+# CLEAN
+# ============================================================
+def clean_df(df):
+    df = df.replace([np.inf, -np.inf], np.nan)
+    df = df.dropna(subset=["tsum", "wdvi"])
+
+    df = df.groupby("tsum", as_index=False).agg({
+        "wdvi": "mean",
+        "acquired_at": "first",
+        "source_url": "first"
+    })
+
+    return df.sort_values("tsum")
+
+
+# ============================================================
+# POST-HARVEST CLIP
+# ============================================================
+def clip_postharvest(df, drop_threshold=0.50, min_peak=0.15, min_consecutive=3):
+    """Drop observations that follow a sustained WDVI decline after the seasonal peak.
+
+    Scans the WDVI series (sorted by TSUM) and cuts everything from the first
+    point of a run of `min_consecutive` observations that all fall more than
+    `drop_threshold` below the running maximum.  Requiring multiple consecutive
+    drops avoids false triggers on single noisy / cloud-affected images.
+
+    Only activates once the running maximum has reached `min_peak` (prevents
+    false triggers on flat early-season noise).
+    """
+    if len(df) < 4:
+        return df
+
+    df = df.sort_values("tsum").reset_index(drop=True)
+    wdvi = df["wdvi"].to_numpy(float)
+    running_max = np.maximum.accumulate(wdvi)
+
+    drop_mask = (running_max >= min_peak) & (wdvi < (1.0 - drop_threshold) * running_max)
+
+    # Find first run of min_consecutive consecutive True values
+    cut = None
+    run = 0
+    for i, flag in enumerate(drop_mask):
+        if flag:
+            run += 1
+            if run >= min_consecutive:
+                cut = i - min_consecutive + 1
+                break
+        else:
+            run = 0
+
+    if cut is None or cut < 4:
+        return df
+
+    return df.iloc[:cut].reset_index(drop=True)
+
+
+# ============================================================
+# FIT
+# ============================================================
+def fit_model(df, p0=None):
+    x = df["tsum"].to_numpy(float)
+    y = df["wdvi"].to_numpy(float)
+
+    if p0 is None:
+        A0 = np.percentile(y, 10)
+        K0 = np.percentile(y, 90)
+        p0 = [A0, K0, 0.01, np.median(x)]
+
+    try:
+        popt, _ = curve_fit(
+            logistic4,
+            x, y,
+            p0=p0,
+            bounds=([-np.inf, 0.05, 1e-6, 10], [np.inf, 1.5, np.inf, np.inf]),
+            maxfev=100000
+        )
+        return popt
+    except:
+        return None
+
+
+# ============================================================
+# START
+# ============================================================
+print(f"🚀 PIPELINE STARTED (DEV) — {datetime.now(CEST).strftime('%Y-%m-%d %H:%M:%S') + ' CEST'}")
+
+df_cult = SM_API.cultivations(PROJECT_ID)
+df_cult["field_id"]   = df_cult["field"].apply(lambda f: f.get("id")   if isinstance(f, dict) else f)
+df_cult["field_name"] = df_cult["field"].apply(lambda f: f.get("name") if isinstance(f, dict) else f)
+print(f"📦 cultivations: {len(df_cult)}")
+
+all_rows = []
+
+# ============================================================
+# STEP 1 — build dataset
+# ============================================================
+print("\n🔵 STEP 1")
+
+for _, c in df_cult.iterrows():
+
+    field_id = c["field_id"]
+    field_name = c["field_name"]
+
+    print("\nFIELD:", field_name)
+
+    harvest_layer = get_harvest_map(SM_API, field_id)
+    inflection_status, _ = get_inflection_status(c)
+    if harvest_layer is not None and not plant_date_changed(c, harvest_layer):
+        if inflection_status == "confirmed":
+            print("   ⏩ confirmed → SKIP")
+            continue
+        elif inflection_status != "predicted":
+            print("   ⏩ already has harvest map → SKIP")
+            continue
+        # predicted → fall through to collect fresh data for re-evaluation
+
+    try:
+        df_layers = SM_API.layers(
+            field_id=field_id,
+            layer_type_id=LAYER_TYPE_ID
+        )
+
+        if df_layers is None or df_layers.empty:
+            print("   ⚠️ no layers")
+            continue
+
+        df_layers["acquired_at"] = pd.to_datetime(df_layers["acquired_at"], utc=True).dt.tz_convert(None)
+
+        df_tsum = get_tsum_series(SM_API, c["id"])
+        if df_tsum is None:
+            continue
+
+        df_tsum["cultivation_id"] = c["id"]
+
+        crop = c["crop"]
+        crop = crop["name"] if isinstance(crop, dict) else str(crop)
+
+        for _, r in df_layers.iterrows():
+
+            wdvi = mean_wdvi_from_path(r["source_url"])
+            tsum = tsum_at_date(df_tsum, c["id"], r["acquired_at"])
+
+            if wdvi is None or tsum is None:
+                continue
+
+            all_rows.append({
+                "field_id": field_id,
+                "crop": crop,
+                "tsum": tsum,
+                "wdvi": wdvi,
+                "acquired_at": r["acquired_at"],
+                "source_url": r["source_url"]
+            })
+
+        print("   ✅ samples collected")
+
+    except Exception as e:
+        print("❌ FIELD ERROR:", e)
+
+
+# ============================================================
+# STEP 2 — crop-level priors from complete-season fields
+# ============================================================
+print("\n🟡 STEP 2")
+
+crop_priors = {}  # crop name → (A, K, r, T0)
+prior_rows  = []
+
+# Use fields that have both a real plant AND harvest date (complete seasons)
+for _, c in df_cult.iterrows():
+    events = c.get("events") or {}
+    def _event_date(e):
+        return e.get("date") if isinstance(e, dict) else e
+    if isinstance(events, list):
+        event_map = {e["event_type"]: e for e in events if "event_type" in e}
+        plant_date   = _event_date(event_map.get("plant"))
+        harvest_date = _event_date(event_map.get("harvest"))
+    elif isinstance(events, dict):
+        plant_date   = _event_date(events.get("plant"))
+        harvest_date = _event_date(events.get("harvest"))
+    else:
+        plant_date = harvest_date = None
+    if not plant_date or not harvest_date:
+        continue
+    # Skip placeholder harvest dates (e.g. 2026-12-31 meaning "not yet harvested")
+    if pd.to_datetime(harvest_date).year >= datetime.now(CEST).year and \
+       pd.to_datetime(harvest_date).month == 12 and pd.to_datetime(harvest_date).day == 31:
+        continue
+
+    # Already in all_rows? Use that. Otherwise fetch.
+    field_id = c["field_id"]
+    existing = [r for r in all_rows if r["field_id"] == field_id]
+    if existing:
+        prior_rows.extend(existing)
+        continue
+
+    try:
+        df_layers = SM_API.layers(field_id=field_id, layer_type_id=LAYER_TYPE_ID)
+        if df_layers is None or df_layers.empty:
+            continue
+        df_layers["acquired_at"] = pd.to_datetime(df_layers["acquired_at"], utc=True).dt.tz_convert(None)
+        df_tsum = get_tsum_series(SM_API, c["id"])
+        if df_tsum is None:
+            continue
+        df_tsum["cultivation_id"] = c["id"]
+        crop = c["crop"]
+        crop = crop["name"] if isinstance(crop, dict) else str(crop)
+        n_wdvi_none = 0
+        for _, r in df_layers.iterrows():
+            wdvi = mean_wdvi_from_path(r["source_url"])
+            tsum = tsum_at_date(df_tsum, c["id"], r["acquired_at"])
+            if wdvi is None:
+                n_wdvi_none += 1
+                continue
+            if tsum is None:
+                continue
+            prior_rows.append({"field_id": field_id, "crop": crop, "tsum": tsum,
+                                "wdvi": wdvi, "acquired_at": r["acquired_at"], "source_url": r["source_url"]})
+        if n_wdvi_none > 0:
+            print(f"   ⚠️ {n_wdvi_none}/{len(df_layers)} layers had no WDVI (url: {df_layers.iloc[0]['source_url'][:80]})")
+    except Exception as e:
+        print(f"   ❌ prior error: {e}")
+
+MIN_PRIOR_R2   = 0.75   # minimum R² for a field to contribute to the prior
+MIN_PRIOR_N    = 10     # minimum images (avoids spurious high-R² fits on 2-4 points)
+MAX_PRIOR_R    = 0.10   # exclude unrealistic growth rates
+
+df_prior_all = pd.DataFrame(prior_rows)
+good_rows = []
+
+if not df_prior_all.empty:
+    for fid, g in df_prior_all.groupby("field_id"):
+        g_clean = clean_df(g)
+        g_clean = clip_postharvest(g_clean)
+        if len(g_clean) < MIN_PRIOR_N:
+            continue
+        fit = fit_model(g_clean)
+        if fit is None:
+            continue
+        A, K, r, T0 = fit
+        if r > MAX_PRIOR_R:
+            continue
+        x = g_clean["tsum"].to_numpy(float)
+        y = g_clean["wdvi"].to_numpy(float)
+        y_pred = logistic4(x, *fit)
+        ss_res = np.sum((y - y_pred) ** 2)
+        ss_tot = np.sum((y - np.mean(y)) ** 2)
+        r2 = 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
+        if r2 >= MIN_PRIOR_R2:
+            good_rows.extend(g.to_dict("records"))
+
+df_prior = pd.DataFrame(good_rows)
+n_good = df_prior["field_id"].nunique() if not df_prior.empty else 0
+print(f"   {n_good}/{df_prior_all['field_id'].nunique() if not df_prior_all.empty else 0} fields passed R²≥{MIN_PRIOR_R2}")
+
+if not df_prior.empty:
+    for crop, g in df_prior.groupby("crop"):
+        g_clean = clean_df(g)
+        g_clean = clip_postharvest(g_clean)
+        if len(g_clean) < 6:
+            continue
+        fit = fit_model(g_clean)
+        if fit is None:
+            continue
+        A, K, r, T0 = fit
+        crop_priors[crop] = (A, K, r, T0)
+        print(f"   [{crop}]  K={K:.3f}  r={r:.4f}  T0={T0:.1f}  (from {n_good} fields)")
+
+print(f"✅ priors: {len(crop_priors)} crop(s)")
+
+
+# ============================================================
+# STEP 3 — per-field fit + upload + patch
+# ============================================================
+print("\n🟢 STEP 3")
+
+for _, c in df_cult.iterrows():
+
+    field_id = c["field_id"]
+    field_name = c["field_name"]
+
+    print("\nFIELD:", field_name)
+
+    harvest_layer = get_harvest_map(SM_API, field_id)
+    inflection_status, _ = get_inflection_status(c)
+
+    if harvest_layer is not None:
+        if inflection_status == "confirmed" and not plant_date_changed(c, harvest_layer):
+            print("   ⏩ confirmed → SKIP")
+            continue
+        elif inflection_status == "predicted":
+            print("   🔄 re-evaluating predicted field...")
+            delete_harvest_map(SM_API, harvest_layer["id"])
+        elif not plant_date_changed(c, harvest_layer):
+            print("   ⏩ already processed")
+            continue
+        else:
+            delete_harvest_map(SM_API, harvest_layer["id"])
+
+    crop = c["crop"]
+    crop = crop["name"] if isinstance(crop, dict) else str(crop)
+
+    df_field = pd.DataFrame([r for r in all_rows if r["field_id"] == field_id])
+
+    if len(df_field) < 8:
+        print("   ⚠️ not enough data")
+        continue
+
+    df_field = clean_df(df_field)
+
+    n_before = len(df_field)
+    df_field = clip_postharvest(df_field)
+    if len(df_field) < n_before:
+        print(f"   ✂️  post-harvest clip: {n_before} → {len(df_field)} points")
+
+    if len(df_field) < 8:
+        print("   ⚠️ not enough data after post-harvest clip")
+        continue
+
+    # Use crop prior as warm-start if available
+    p0 = None
+    prior = crop_priors.get(crop)
+    if prior is not None:
+        A_p, K_p, r_p, T0_p = prior
+        x = df_field["tsum"].to_numpy(float)
+        y = df_field["wdvi"].to_numpy(float)
+        p0 = [np.percentile(y, 10), K_p, r_p, np.median(x)]
+
+    fit = fit_model(df_field, p0=p0)
+    if fit is None:
+        print("   ⚠️ fit failed")
+        continue
+
+    A, K, r, T0 = fit
+
+    if K <= A:
+        print(f"   ⚠️ K ({K:.3f}) <= A ({A:.3f}) — descending fit → rejected")
+        continue
+
+    if not (10 < T0 < 2000):
+        print(f"   ⚠️ invalid T0 ({T0:.2f}) → fit rejected")
+        continue
+
+    confidence = compute_confidence(df_field, fit)
+    print(f"   📈 T0 = {T0:.2f}  |  TSUM max = {df_field['tsum'].max():.2f}  |  confidence = {confidence}")
+
+    if confidence < MIN_CONFIDENCE:
+        print(f"   ⚠️ confidence too low ({confidence} < {MIN_CONFIDENCE}) → skip")
+        continue
+
+    if df_field["tsum"].max() >= T0:
+        print("   🔥 INFLECTION DETECTED")
+
+        df_field["_dist"] = (df_field["tsum"] - T0).abs()
+        closest = df_field.loc[df_field["_dist"].idxmin()]
+        df_field.drop(columns=["_dist"], inplace=True)
+        inflection_date = closest["acquired_at"]
+
+        status = "confirmed" if confidence >= CONFIRM_CONFIDENCE else "predicted"
+        upload_harvest_variation(SM_API, closest, field_id)
+        patch_inflection_event(SM_API, c["id"], c["events"], inflection_date, status=status, confidence=confidence)
+
+    else:
+        print("   📡 predicting future inflection...")
+        df_tsum = get_tsum_series(SM_API, c["id"])
+        if df_tsum is None:
+            print("   ⚠️ no tsum data — cannot predict date")
+            continue
+        inflection_date = estimate_t0_date(df_tsum, T0)
+        patch_inflection_event(SM_API, c["id"], c["events"], inflection_date, status="predicted", confidence=confidence)
+
+print(f"\n✅ DONE — {datetime.now(CEST).strftime('%Y-%m-%d %H:%M:%S') + ' CEST'}")

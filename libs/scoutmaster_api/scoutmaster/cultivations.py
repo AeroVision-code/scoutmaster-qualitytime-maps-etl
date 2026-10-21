@@ -3,7 +3,8 @@ import pandas as pd
 
 class Cultivations:
     def cultivations(self, project_id):
-        endpoint = f"projects/{project_id}/cultivations"
+        endpoint = f"projects/{project_id}/calendars"
+        print(f"Fetching cultivations for project {project_id} from endpoint: {endpoint}")
         params = {}
         if self.output_format in ["geojson", "gdf"]:
             params["output"] = "geojson"
