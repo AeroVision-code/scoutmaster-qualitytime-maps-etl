@@ -20,7 +20,7 @@ load_dotenv()
 
 from libs.scoutmaster_api.scoutmaster.api import ScoutMasterAPI
 from scripts.aws_secrets import get_api_credentials
-from scripts.head_diameter_map import update_head_diameter_map
+from scripts.head_diameter_map import update_head_diameter_map, get_variation_reference
 
 # The API login comes from Secrets Manager (scripts/aws_secrets.py), not from SM_CLIENT_ID / SM_CLIENT_SECRET.
 client_id, client_secret = get_api_credentials()
@@ -33,11 +33,11 @@ SM_API.authenticate(client_id=client_id, client_secret=client_secret)
 # CONFIG
 # ============================================================
 LAYER_TYPE_ID = "0685e79a-d5ca-43f8-a634-6068bdbacfab"
+# The copied harvest variation map. No longer made: only read as "already done" for crops that have a copy and no
+# reference yet, until backfill_variation_reference.py has run. Remove with that fallback.
 HARVEST_VARIATION_LAYER_TYPE_ID = "a4c30c51-0623-415e-b569-38d43d99d89a"
 PROJECT_ID = "2110f1eb-25fd-439c-aafb-de46e50824e5"
 
-TEMP_DIR = Path("./tmp_uploads")
-TEMP_DIR.mkdir(exist_ok=True)
 
 LOG_DIR = Path("./logs")
 LOG_DIR.mkdir(exist_ok=True)
@@ -141,22 +141,69 @@ def get_inflection_status(c):
         return None, None
 
 
-def plant_date_changed(c, harvest_layer):
+def plant_date_changed(c, done_at):
+    """True when the plant date is later than the moment the variation map was set (planted again since)."""
     try:
         events = parse_events(c.get("events"))
 
         plant_event = next((e for e in events if e.get("event_type") == "plant"), None)
-        if plant_event is None:
+        if plant_event is None or done_at is None:
             return False
 
         plant_date = pd.to_datetime(plant_event["date"], utc=True)
-        harvest_map_created = pd.to_datetime(harvest_layer["created_at"], utc=True)
-
-        return plant_date > harvest_map_created
+        return plant_date > pd.to_datetime(done_at, utc=True)
 
     except Exception as e:
         print(f"   ⚠️ plant date check failed: {e}")
         return False
+
+
+def season_bounds(c):
+    """(plant date, harvest date) of a calendar as naive UTC timestamps; None where unknown. A harvest date of
+    31 December this year or later is a placeholder ("not harvested yet") and counts as unknown."""
+    events = {e.get("event_type"): e.get("date") for e in parse_events(c.get("events"))}
+    plant = pd.to_datetime(events.get("plant"), utc=True).tz_convert(None) if events.get("plant") else None
+    harvest = pd.to_datetime(events.get("harvest"), utc=True).tz_convert(None) if events.get("harvest") else None
+    if harvest is not None and harvest.month == 12 and harvest.day == 31 and harvest.year >= datetime.now(CEST).year:
+        harvest = None
+    return plant, harvest
+
+
+def in_season(df, plant, harvest):
+    """Only the images taken from planting until harvest (as far as those dates are known)."""
+    if plant is not None:
+        df = df[df["acquired_at"] >= plant]
+    if harvest is not None:
+        df = df[df["acquired_at"] <= harvest]
+    return df
+
+
+def calendar_state(SM_API, c):
+    """
+    What earlier runs did for this calendar:
+      "new"        no variation map yet
+      "replanted"  planted again after the map was set
+      "confirmed"  inflection point confirmed: done
+      "predicted"  calculate again with the new images
+      "done"       a map without a predicted status: done
+    The map is the reference (GET …/variation-layer). Crops that only have a copy count as done until the backfill
+    has set their reference.
+    """
+    reference = get_variation_reference(SM_API, c["id"])
+    if reference is not None:
+        done_at = reference.get("updated_at")
+    else:
+        copy = get_harvest_map(SM_API, c["field_id"])
+        done_at = copy.get("created_at") if copy is not None else None
+    if done_at is None:
+        return "new"
+    if plant_date_changed(c, done_at):
+        return "replanted"
+    status, _ = get_inflection_status(c)
+    if status in ("confirmed", "predicted"):
+        return status
+    return "done"
+
 
 
 # ============================================================
@@ -264,64 +311,11 @@ def tsum_at_date(df_tsum, cultivation_id, acquired_at):
 # ============================================================
 # DELETE HARVEST MAP
 # ============================================================
-def delete_harvest_map(SM_API, layer_id):
-    try:
-        r = requests.delete(
-            f"{SM_API.host}layers/{layer_id}",
-            headers=SM_API._get_headers()
-        )
-        r.raise_for_status()
-        print(f"   🗑️ deleted old harvest map (layer {layer_id})")
-    except Exception as e:
-        print(f"   ⚠️ could not delete old harvest map: {e}")
-
-
-# ============================================================
-# UPLOAD HARVEST VARIATION
-# ============================================================
-def upload_harvest_variation(SM_API, row, field_id):
-    print("   ⬆️ uploading harvest variation")
-
-    local_path = None
-
-    try:
-        parsed = urlparse(row["source_url"])
-        ext = Path(parsed.path).suffix
-        file_name = f"{field_id}_{row['acquired_at'].strftime('%Y%m%d')}{ext}"
-        local_path = TEMP_DIR / file_name
-
-        r = requests.get(row["source_url"], stream=True)
-        r.raise_for_status()
-
-        with open(local_path, "wb") as f:
-            for chunk in r.iter_content(8192):
-                f.write(chunk)
-
-        acquired_at_clean = pd.to_datetime(row["acquired_at"]).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-        SM_API.layer_create(
-            field_id=field_id,
-            type_id=HARVEST_VARIATION_LAYER_TYPE_ID,
-            acquired_at=acquired_at_clean,
-            file_path=str(local_path)
-        )
-
-        print("   ✅ upload success")
-
-    except Exception as e:
-        print("   ❌ upload failed:", e)
-
-    finally:
-        if local_path and local_path.exists():
-            local_path.unlink()
-
-
 # ============================================================
 # VARIATION MAP REFERENCE
 # ============================================================
-# The API keeps which WDVI layer is the harvest variation map of a calendar (cultivation_variation_layer), so the map
-# no longer has to exist twice. Set next to every upload of the copy, so the two always show the same image. The copy
-# stays until the measurement form, the growth map and the job for measured head diameters read the reference.
+# The API keeps which WDVI layer is the harvest variation map of a calendar (cultivation_variation_layer). That WDVI
+# layer is the map: no copy is uploaded. Setting it again with another layer replaces it.
 def set_variation_reference(SM_API, cultivation_id, row):
     layer_id = row.get("layer_id")
     if layer_id is None or pd.isna(layer_id):
@@ -331,7 +325,6 @@ def set_variation_reference(SM_API, cultivation_id, row):
         SM_API.cultivations_set_variation_layer(cultivation_id, int(layer_id))
         print(f"   🔗 reference set to WDVI layer {int(layer_id)}")
     except Exception as e:
-        # Not fatal: the copy above is what is read today.
         print("   ❌ setting the reference failed:", e)
 
 
@@ -480,16 +473,16 @@ for _, c in df_cult.iterrows():
 
     print("\nFIELD:", field_name)
 
-    harvest_layer = get_harvest_map(SM_API, field_id)
-    inflection_status, _ = get_inflection_status(c)
-    if harvest_layer is not None and not plant_date_changed(c, harvest_layer):
-        if inflection_status == "confirmed":
-            print("   ⏩ confirmed → SKIP")
-            continue
-        elif inflection_status != "predicted":
-            print("   ⏩ already has harvest map → SKIP")
-            continue
-        # predicted → fall through to collect fresh data for re-evaluation
+    state = calendar_state(SM_API, c)
+    if state == "confirmed":
+        print("   ⏩ confirmed → SKIP")
+        continue
+    if state == "done":
+        print("   ⏩ already has a variation map → SKIP")
+        continue
+    # new, replanted or predicted → collect this season's images
+
+    plant, harvest = season_bounds(c)
 
     try:
         df_layers = SM_API.layers(
@@ -502,6 +495,10 @@ for _, c in df_cult.iterrows():
             continue
 
         df_layers["acquired_at"] = pd.to_datetime(df_layers["acquired_at"], utc=True).dt.tz_convert(None)
+        df_layers = in_season(df_layers, plant, harvest)
+        if df_layers.empty:
+            print("   ⚠️ no images since planting")
+            continue
 
         df_tsum = get_tsum_series(SM_API, c["id"])
         if df_tsum is None:
@@ -521,6 +518,7 @@ for _, c in df_cult.iterrows():
                 continue
 
             all_rows.append({
+                "cultivation_id": c["id"],
                 "field_id": field_id,
                 "crop": crop,
                 "tsum": tsum,
@@ -567,7 +565,7 @@ for _, c in df_cult.iterrows():
 
     # Already in all_rows? Use that. Otherwise fetch.
     field_id = c["field_id"]
-    existing = [r for r in all_rows if r["field_id"] == field_id]
+    existing = [r for r in all_rows if r["cultivation_id"] == c["id"]]
     if existing:
         prior_rows.extend(existing)
         continue
@@ -577,6 +575,10 @@ for _, c in df_cult.iterrows():
         if df_layers is None or df_layers.empty:
             continue
         df_layers["acquired_at"] = pd.to_datetime(df_layers["acquired_at"], utc=True).dt.tz_convert(None)
+        df_layers = in_season(df_layers, pd.to_datetime(plant_date, utc=True).tz_convert(None),
+                              pd.to_datetime(harvest_date, utc=True).tz_convert(None))
+        if df_layers.empty:
+            continue
         df_tsum = get_tsum_series(SM_API, c["id"])
         if df_tsum is None:
             continue
@@ -592,7 +594,7 @@ for _, c in df_cult.iterrows():
                 continue
             if tsum is None:
                 continue
-            prior_rows.append({"field_id": field_id, "crop": crop, "tsum": tsum,
+            prior_rows.append({"cultivation_id": c["id"], "field_id": field_id, "crop": crop, "tsum": tsum,
                                 "wdvi": wdvi, "acquired_at": r["acquired_at"], "source_url": r["source_url"]})
         if n_wdvi_none > 0:
             print(f"   ⚠️ {n_wdvi_none}/{len(df_layers)} layers had no WDVI (url: {df_layers.iloc[0]['source_url'][:80]})")
@@ -607,7 +609,7 @@ df_prior_all = pd.DataFrame(prior_rows)
 good_rows = []
 
 if not df_prior_all.empty:
-    for fid, g in df_prior_all.groupby("field_id"):
+    for cid, g in df_prior_all.groupby("cultivation_id"):
         g_clean = clean_df(g)
         g_clean = clip_postharvest(g_clean)
         if len(g_clean) < MIN_PRIOR_N:
@@ -628,8 +630,8 @@ if not df_prior_all.empty:
             good_rows.extend(g.to_dict("records"))
 
 df_prior = pd.DataFrame(good_rows)
-n_good = df_prior["field_id"].nunique() if not df_prior.empty else 0
-print(f"   {n_good}/{df_prior_all['field_id'].nunique() if not df_prior_all.empty else 0} fields passed R²≥{MIN_PRIOR_R2}")
+n_good = df_prior["cultivation_id"].nunique() if not df_prior.empty else 0
+print(f"   {n_good}/{df_prior_all['cultivation_id'].nunique() if not df_prior_all.empty else 0} seasons passed R²≥{MIN_PRIOR_R2}")
 
 if not df_prior.empty:
     for crop, g in df_prior.groupby("crop"):
@@ -642,7 +644,7 @@ if not df_prior.empty:
             continue
         A, K, r, T0 = fit
         crop_priors[crop] = (A, K, r, T0)
-        print(f"   [{crop}]  K={K:.3f}  r={r:.4f}  T0={T0:.1f}  (from {n_good} fields)")
+        print(f"   [{crop}]  K={K:.3f}  r={r:.4f}  T0={T0:.1f}  (from {n_good} seasons)")
 
 print(f"✅ priors: {len(crop_priors)} crop(s)")
 
@@ -659,26 +661,22 @@ for _, c in df_cult.iterrows():
 
     print("\nFIELD:", field_name)
 
-    harvest_layer = get_harvest_map(SM_API, field_id)
-    inflection_status, _ = get_inflection_status(c)
-
-    if harvest_layer is not None:
-        if inflection_status == "confirmed" and not plant_date_changed(c, harvest_layer):
-            print("   ⏩ confirmed → SKIP")
-            continue
-        elif inflection_status == "predicted":
-            print("   🔄 re-evaluating predicted field...")
-            delete_harvest_map(SM_API, harvest_layer["id"])
-        elif not plant_date_changed(c, harvest_layer):
-            print("   ⏩ already processed")
-            continue
-        else:
-            delete_harvest_map(SM_API, harvest_layer["id"])
+    state = calendar_state(SM_API, c)
+    if state == "confirmed":
+        print("   ⏩ confirmed → SKIP")
+        continue
+    if state == "done":
+        print("   ⏩ already processed")
+        continue
+    if state == "predicted":
+        print("   🔄 re-evaluating predicted crop with the new images...")
+    elif state == "replanted":
+        print("   🔄 planted again since the last map...")
 
     crop = c["crop"]
     crop = crop["name"] if isinstance(crop, dict) else str(crop)
 
-    df_field = pd.DataFrame([r for r in all_rows if r["field_id"] == field_id])
+    df_field = pd.DataFrame([r for r in all_rows if r["cultivation_id"] == c["id"]])
 
     if len(df_field) < 8:
         print("   ⚠️ not enough data")
@@ -735,7 +733,7 @@ for _, c in df_cult.iterrows():
         inflection_date = closest["acquired_at"]
 
         status = "confirmed" if confidence >= CONFIRM_CONFIDENCE else "predicted"
-        upload_harvest_variation(SM_API, closest, field_id)
+        # The WDVI image closest to the inflection point becomes the variation map: a reference, no copy.
         set_variation_reference(SM_API, c["id"], closest)
         patch_inflection_event(SM_API, c["id"], c["events"], inflection_date, status=status, confidence=confidence)
 
