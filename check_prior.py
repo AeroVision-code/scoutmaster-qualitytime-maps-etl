@@ -15,7 +15,9 @@ sys.path.insert(0, str(project_root / "libs" / "scoutmaster_api"))
 from scoutmaster.api import ScoutMasterAPI
 
 api = ScoutMasterAPI(version='v3')
-api.authenticate(client_id=os.getenv('SM_CLIENT_ID'), client_secret=os.getenv('SM_CLIENT_SECRET'))
+from scripts.aws_secrets import get_api_credentials
+client_id, client_secret = get_api_credentials()
+api.authenticate(client_id=client_id, client_secret=client_secret)
 
 PROJECT_ID    = "2110f1eb-25fd-439c-aafb-de46e50824e5"
 LAYER_TYPE_ID = "0685e79a-d5ca-43f8-a634-6068bdbacfab"

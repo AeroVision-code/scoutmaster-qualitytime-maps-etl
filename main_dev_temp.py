@@ -23,8 +23,9 @@ from scoutmaster.api import ScoutMasterAPI
 # ============================================================
 load_dotenv()
 
-client_id = os.getenv("SM_CLIENT_ID")
-client_secret = os.getenv("SM_CLIENT_SECRET")
+from scripts.aws_secrets import get_api_credentials
+
+client_id, client_secret = get_api_credentials()
 
 SM_API = ScoutMasterAPI(version="v3", dev=True)
 SM_API.authenticate(client_id=client_id, client_secret=client_secret)

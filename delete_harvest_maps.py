@@ -11,7 +11,9 @@ from scoutmaster.api import ScoutMasterAPI
 
 load_dotenv()
 SM_API = ScoutMasterAPI(version="v3")
-SM_API.authenticate(client_id=os.getenv("SM_CLIENT_ID"), client_secret=os.getenv("SM_CLIENT_SECRET"))
+from scripts.aws_secrets import get_api_credentials
+client_id, client_secret = get_api_credentials()
+SM_API.authenticate(client_id=client_id, client_secret=client_secret)
 
 HARVEST_VARIATION_LAYER_TYPE_ID = "a4c30c51-0623-415e-b569-38d43d99d89a"
 PROJECT_ID = "2110f1eb-25fd-439c-aafb-de46e50824e5"
