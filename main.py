@@ -36,7 +36,10 @@ LAYER_TYPE_ID = "0685e79a-d5ca-43f8-a634-6068bdbacfab"
 # The copied harvest variation map. No longer made: only read as "already done" for crops that have a copy and no
 # reference yet, until backfill_variation_reference.py has run. Remove with that fallback.
 HARVEST_VARIATION_LAYER_TYPE_ID = "a4c30c51-0623-415e-b569-38d43d99d89a"
-PROJECT_ID = "2110f1eb-25fd-439c-aafb-de46e50824e5"
+# Variation maps are found for every calendar of every project with this service (Eyebro).
+EYEBRO_SERVICE_ID = 8
+# A calendar needs WDVI images of more than this many dates since planting before the curve is fitted.
+MIN_DATES = 7
 
 
 LOG_DIR = Path("./logs")
@@ -454,7 +457,46 @@ def fit_model(df, p0=None):
 # ============================================================
 print(f"🚀 PIPELINE STARTED — {datetime.now(CEST).strftime('%Y-%m-%d %H:%M:%S') + ' CEST'}")
 
-df_cult = SM_API.cultivations(PROJECT_ID)
+def get_all(SM_API, endpoint, params=None):
+    """Every item of a paged list route (follows pagination.total_pages)."""
+    items, page = [], 1
+    while True:
+        r = requests.get(f"{SM_API.host}{endpoint}", headers=SM_API._get_headers(),
+                         params={**(params or {}), "page": page})
+        r.raise_for_status()
+        body = r.json()
+        items.extend(body.get("data") or [])
+        if page >= ((body.get("pagination") or {}).get("total_pages") or 1):
+            return items
+        page += 1
+
+
+def eyebro_project_ids(SM_API):
+    """The projects that have the Eyebro service."""
+    ids = []
+    for p in get_all(SM_API, "projects"):
+        try:
+            services = SM_API._get(f"projects/{p['id']}/services") or []
+        except Exception as e:
+            print(f"   ⚠️ services of project {p['id']} unreadable: {e}")
+            continue
+        if any(sv.get("id") == EYEBRO_SERVICE_ID for sv in services):
+            ids.append(p["id"])
+    return ids
+
+
+project_ids = eyebro_project_ids(SM_API)
+print(f"🏷️ projects with service {EYEBRO_SERVICE_ID}: {len(project_ids)}")
+
+calendars = []
+for pid in project_ids:
+    for cal in get_all(SM_API, f"projects/{pid}/calendars"):
+        calendars.append({**cal, "project_id": pid})
+df_cult = pd.DataFrame(calendars)
+if df_cult.empty:
+    print(f"\n✅ DONE — no calendars in projects with service {EYEBRO_SERVICE_ID}")
+    raise SystemExit(0)
+df_cult = df_cult.drop_duplicates(subset="id")
 df_cult["field_id"]   = df_cult["field"].apply(lambda f: f.get("id")   if isinstance(f, dict) else f)
 df_cult["field_name"] = df_cult["field"].apply(lambda f: f.get("name") if isinstance(f, dict) else f)
 print(f"📦 cultivations: {len(df_cult)}")
@@ -678,19 +720,23 @@ for _, c in df_cult.iterrows():
 
     df_field = pd.DataFrame([r for r in all_rows if r["cultivation_id"] == c["id"]])
 
-    if len(df_field) < 8:
-        print("   ⚠️ not enough data")
+    if df_field.empty:
+        print("   ⚠️ not enough data: no images")
         continue
 
-    df_field = clean_df(df_field)
+    df_field = clean_df(df_field)  # one row per date
+
+    if len(df_field) < MIN_DATES:
+        print(f"   ⚠️ not enough data: {len(df_field)} dates, more than {MIN_DATES - 1} needed")
+        continue
 
     n_before = len(df_field)
     df_field = clip_postharvest(df_field)
     if len(df_field) < n_before:
         print(f"   ✂️  post-harvest clip: {n_before} → {len(df_field)} points")
 
-    if len(df_field) < 8:
-        print("   ⚠️ not enough data after post-harvest clip")
+    if len(df_field) < MIN_DATES:
+        print(f"   ⚠️ not enough data after post-harvest clip: {len(df_field)} dates")
         continue
 
     # Use crop prior as warm-start if available
