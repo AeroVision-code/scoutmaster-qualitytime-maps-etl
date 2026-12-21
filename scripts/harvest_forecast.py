@@ -144,6 +144,12 @@ class ForecastApi:
             "from": first.isoformat(), "to": to.isoformat(), "variables": ",".join(WEATHER_VARIABLES)})
         return (body.get("data") or {}).get("days") or []
 
+    def forecast(self, calendar_id, run_date, model, scenario):
+        """The DONE forecast of a calendar and scenario for the run date ({run_date, ..., result}), or None."""
+        body = self._get(f"calendars/{calendar_id}/harvest-forecast", {
+            "run_date": run_date.isoformat(), "model": model, "scenario": scenario})
+        return (body.get("data") or {}).get("forecast")
+
     def save(self, calendar_id, run):
         """POST one run. The body goes as JSON text, so dates in the result are written as strings."""
         r = requests.post(f"{self.sm.host}calendars/{calendar_id}/harvest-forecast",

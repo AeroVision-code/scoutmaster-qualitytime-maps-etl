@@ -22,6 +22,7 @@ from libs.scoutmaster_api.scoutmaster.api import ScoutMasterAPI
 from scripts.aws_secrets import get_api_credentials
 from scripts.head_diameter_map import update_head_diameter_map, get_variation_reference
 from scripts.harvest_forecast import ForecastApi, run_step as run_harvest_forecast
+from scripts.forecast_maps import run_step as run_forecast_maps
 
 # The API login comes from Secrets Manager (scripts/aws_secrets.py), not from SM_CLIENT_ID / SM_CLIENT_SECRET.
 client_id, client_secret = get_api_credentials()
@@ -814,14 +815,27 @@ for _, c in df_cult.iterrows():
 # model run. Once a day per calendar: a calendar that already has a DONE run for yesterday is skipped.
 print("\n🟤 STEP 5")
 
+forecast_calendars = [{"id": c["id"], "field_id": c["field_id"], "crop": c["crop"],
+                       "events": parse_events(c.get("events"))} for _, c in df_cult.iterrows()]
 try:
-    forecast_counts = run_harvest_forecast(
-        ForecastApi(SM_API),
-        [{"id": c["id"], "crop": c["crop"], "events": parse_events(c.get("events"))} for _, c in df_cult.iterrows()],
-    )
+    forecast_counts = run_harvest_forecast(ForecastApi(SM_API), forecast_calendars)
     print(f"\n   forecast: {forecast_counts}")
 except Exception as e:
     # The routes may not exist yet (API without the forecast), or the scenarios are unreadable: the maps are done.
     print(f"   ❌ harvest forecast step failed: {type(e).__name__}: {e}")
+
+
+# ============================================================
+# STEP 6 — forecast maps
+# ============================================================
+# Head weight, head diameter, harvest day and days to harvest per pixel (scripts/forecast_maps.py), from the forecast
+# of the default scenario and the variation map. Once a day per calendar: a map that exists for the run date is kept.
+print("\n⚫ STEP 6")
+
+try:
+    map_counts = run_forecast_maps(SM_API, ForecastApi(SM_API), forecast_calendars)
+    print(f"\n   maps: {map_counts}")
+except Exception as e:
+    print(f"   ❌ forecast maps step failed: {type(e).__name__}: {e}")
 
 print(f"\n✅ DONE — {datetime.now(CEST).strftime('%Y-%m-%d %H:%M:%S') + ' CEST'}")

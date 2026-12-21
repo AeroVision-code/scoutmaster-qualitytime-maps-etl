@@ -90,7 +90,7 @@ Then it calibrates the variation map to the measured diameters with a linear fit
 
 ## Harvest model (Eyebro, in progress)
 
-Step 5 of `main.py` runs the Lindemann-Zutz broccoli model and stores each run through the API. It needs the API with `model_scenario`, `model_run` and their routes (branch `feature/harvest-forecast-api`); without them the step logs one error and the maps of steps 1 to 4 are not affected.
+Step 5 of `main.py` runs the Lindemann-Zutz broccoli model and stores each run through the API; step 6 turns the forecast into four maps. It needs the API with `model_scenario`, `model_run` and their routes (branch `feature/harvest-forecast-api`); without them the step logs one error and the maps of steps 1 to 4 are not affected.
 
 ### Step 5: the forecast
 
@@ -106,6 +106,23 @@ Step 5 of `main.py` runs the Lindemann-Zutz broccoli model and stores each run t
 6. **Per scenario:** `POST calendars/{id}/harvest-forecast` with `PENDING`, the model, then `DONE` with the result, or `FAILED` with `MODEL_ERROR` and the technical text.
 
 A failing model, weather call or `POST` never stops the other calendars. A run that stays `PENDING` means the task stopped during it; the next hour runs it again. The log ends with the counts: `done`, `failed`, `skipped_done`, `waiting` and `errors`.
+
+### Step 6: the forecast maps
+
+`scripts/forecast_maps.py` makes four maps per calendar and run date, from the forecast of the **default** scenario (now `verdonk`) and the calendar's harvest variation map (its WDVI reference):
+
+| Map | Unit | From |
+|---|---|---|
+| Head weight | g | The head weights of the groups on the run date |
+| Head diameter | cm | The pixel's weight, with the model's curve (500 g = 16 cm, 300 g = 12.3 cm) |
+| Harvest day | day of the year | The days on which the groups reach the target weight |
+| Days to harvest | days | Harvest day minus the run date |
+
+- **Pixels in order:** the variation map ranks the pixels of the field from greenest to least green. The greenest gets the place of group 1, the least green that of the last group, the others lie evenly in between. Only the order counts, not how big the differences are.
+- **Between two groups:** a pixel at place 3.7 gets 0.3 × group 3 + 0.7 × group 4. The harvest day is rounded to a whole day, and is empty when one of the two groups reaches the target weight after the last forecast day.
+- **When:** only after step 5 has a `DONE` forecast for the run date (`GET calendars/{id}/harvest-forecast`), and only for a calendar with a variation map. Head weight and diameter start once a head has started; harvest day and days to harvest once the first harvest date is known.
+- **Once a day:** each map is its own layer with the run date as its date. A map that exists for the run date is not made again; the maps of earlier days stay.
+- A map without any value is not uploaded: the statistics job fails on it.
 
 ### The model
 
@@ -125,7 +142,7 @@ The settings of a scenario come from `model_scenario.settings`:
 
 `clock` is `thesis` (scenario `original`) or `fitted` (scenario `verdonk`, which uses the clock speed of the variety).
 
-Tests, with the example run of a 2026 Ironman planting, and step 5 with fake routes:
+Tests, with the example run of a 2026 Ironman planting, and steps 5 and 6 with fake routes and a small GeoTIFF:
 
 ```powershell
 python -m unittest discover tests
@@ -140,6 +157,8 @@ python -m unittest discover tests
 | Old copied variation map | `a4c30c51-0623-415e-b569-38d43d99d89a` | `main.py`, `HARVEST_VARIATION_LAYER_TYPE_ID`: only read, for calendars without a reference |
 | Head-size map | `5d21b111-8abb-4e66-8d1e-cd46a3372553` | `scripts/head_diameter_map.py` |
 | Head diameter parameters | `115`–`124` | `scripts/head_diameter_map.py` |
+| Forecast maps: head weight, head diameter, harvest day, days to harvest | `42fbdf50-b6e1-4bcc-b753-47c7e490f164`, `297f3982-fd0e-4c74-849c-368e2afb4b65`, `2755bad9-81cd-43b1-a4cd-3f49d1a4c204`, `3f352f59-b021-486b-b445-d753775a2f01` | `scripts/forecast_maps.py`, `LAYER_TYPES` |
+| Broccoli crop code | `2040206` | `scripts/harvest_forecast.py`, `BROCCOLI_CROP_CODE` |
 
 ## Build and deploy
 
