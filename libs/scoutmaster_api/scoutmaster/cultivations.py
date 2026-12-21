@@ -46,4 +46,14 @@ class Cultivations:
             df['field_id'] = data['field_id']
             
             return df
-    
+
+
+    def cultivations_variation_layer(self, cultivation_id):
+        """The WDVI layer that is the harvest variation map of a calendar: {cultivation_id, layer_id, created_at,
+        updated_at}, or None when it has none yet."""
+        return self._get(f"calendars/{cultivation_id}/variation-layer")
+
+    def cultivations_set_variation_layer(self, cultivation_id, layer_id):
+        """Point a calendar to a WDVI layer of its field as its harvest variation map (admin client only). Making the
+        reference the first time and changing it later are the same call; the same layer again changes nothing."""
+        return self._put(f"calendars/{cultivation_id}/variation-layer", {"layer_id": int(layer_id)})

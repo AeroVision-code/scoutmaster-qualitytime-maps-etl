@@ -315,6 +315,25 @@ def upload_harvest_variation(SM_API, row, field_id):
 
 
 # ============================================================
+# VARIATION MAP REFERENCE
+# ============================================================
+# The API keeps which WDVI layer is the harvest variation map of a calendar (cultivation_variation_layer), so the map
+# no longer has to exist twice. Set next to every upload of the copy, so the two always show the same image. The copy
+# stays until the measurement form, the growth map and the job for measured head diameters read the reference.
+def set_variation_reference(SM_API, cultivation_id, row):
+    layer_id = row.get("layer_id")
+    if layer_id is None or pd.isna(layer_id):
+        print("   ⚠️ no layer id for the image → reference not set")
+        return
+    try:
+        SM_API.cultivations_set_variation_layer(cultivation_id, int(layer_id))
+        print(f"   🔗 reference set to WDVI layer {int(layer_id)}")
+    except Exception as e:
+        # Not fatal: the copy above is what is read today.
+        print("   ❌ setting the reference failed:", e)
+
+
+# ============================================================
 # PATCH INFLECTION EVENT
 # ============================================================
 def patch_inflection_event(SM_API, cultivation_id, existing_events, inflection_date, status="predicted", confidence=None):
@@ -357,11 +376,14 @@ def clean_df(df):
     df = df.replace([np.inf, -np.inf], np.nan)
     df = df.dropna(subset=["tsum", "wdvi"])
 
-    df = df.groupby("tsum", as_index=False).agg({
+    agg = {
         "wdvi": "mean",
         "acquired_at": "first",
         "source_url": "first"
-    })
+    }
+    if "layer_id" in df.columns:
+        agg["layer_id"] = "first"
+    df = df.groupby("tsum", as_index=False).agg(agg)
 
     return df.sort_values("tsum")
 
@@ -502,7 +524,8 @@ for _, c in df_cult.iterrows():
                 "tsum": tsum,
                 "wdvi": wdvi,
                 "acquired_at": r["acquired_at"],
-                "source_url": r["source_url"]
+                "source_url": r["source_url"],
+                "layer_id": r.get("id"),
             })
 
         print("   ✅ samples collected")
@@ -711,6 +734,7 @@ for _, c in df_cult.iterrows():
 
         status = "confirmed" if confidence >= CONFIRM_CONFIDENCE else "predicted"
         upload_harvest_variation(SM_API, closest, field_id)
+        set_variation_reference(SM_API, c["id"], closest)
         patch_inflection_event(SM_API, c["id"], c["events"], inflection_date, status=status, confidence=confidence)
 
     else:
