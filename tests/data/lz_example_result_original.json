@@ -1,0 +1,268 @@
+{
+ "model_version": "2026-12-21",
+ "forecast_until": "2026-05-21",
+ "inputs": {
+  "planting_date": "2026-03-10",
+  "plants_per_m2": 2.963,
+  "clock_speed": 1.0,
+  "variety": "Ironman"
+ },
+ "harvest": {
+  "first_date": "2026-05-17",
+  "last_date": "2026-05-20"
+ },
+ "days": [
+  {
+   "date": "2026-05-05",
+   "head_fw_g": 100.3,
+   "head_diameter_cm": 6.92,
+   "share_harvestable": 0,
+   "lai": 1.88
+  },
+  {
+   "date": "2026-05-06",
+   "head_fw_g": 122.8,
+   "head_diameter_cm": 7.69,
+   "share_harvestable": 0,
+   "lai": 1.95
+  },
+  {
+   "date": "2026-05-07",
+   "head_fw_g": 140.4,
+   "head_diameter_cm": 8.25,
+   "share_harvestable": 0,
+   "lai": 1.96
+  },
+  {
+   "date": "2026-05-08",
+   "head_fw_g": 161.8,
+   "head_diameter_cm": 8.88,
+   "share_harvestable": 0,
+   "lai": 1.95
+  },
+  {
+   "date": "2026-05-09",
+   "head_fw_g": 186.7,
+   "head_diameter_cm": 9.57,
+   "share_harvestable": 0,
+   "lai": 1.97
+  },
+  {
+   "date": "2026-05-10",
+   "head_fw_g": 218.6,
+   "head_diameter_cm": 10.38,
+   "share_harvestable": 0,
+   "lai": 2.0
+  },
+  {
+   "date": "2026-05-11",
+   "head_fw_g": 244.3,
+   "head_diameter_cm": 11.0,
+   "share_harvestable": 0,
+   "lai": 2.02
+  },
+  {
+   "date": "2026-05-12",
+   "head_fw_g": 275.6,
+   "head_diameter_cm": 11.71,
+   "share_harvestable": 0,
+   "lai": 2.08
+  },
+  {
+   "date": "2026-05-13",
+   "head_fw_g": 310.3,
+   "head_diameter_cm": 12.46,
+   "share_harvestable": 0,
+   "lai": 2.13
+  },
+  {
+   "date": "2026-05-14",
+   "head_fw_g": 345.2,
+   "head_diameter_cm": 13.16,
+   "share_harvestable": 0,
+   "lai": 2.2
+  },
+  {
+   "date": "2026-05-15",
+   "head_fw_g": 377.5,
+   "head_diameter_cm": 13.79,
+   "share_harvestable": 0,
+   "lai": 2.3
+  },
+  {
+   "date": "2026-05-16",
+   "head_fw_g": 413.8,
+   "head_diameter_cm": 14.46,
+   "share_harvestable": 10,
+   "lai": 2.35
+  },
+  {
+   "date": "2026-05-17",
+   "head_fw_g": 451.0,
+   "head_diameter_cm": 15.12,
+   "share_harvestable": 30,
+   "lai": 2.34
+  },
+  {
+   "date": "2026-05-18",
+   "head_fw_g": 499.7,
+   "head_diameter_cm": 15.94,
+   "share_harvestable": 60,
+   "lai": 2.24
+  },
+  {
+   "date": "2026-05-19",
+   "head_fw_g": 549.6,
+   "head_diameter_cm": 16.75,
+   "share_harvestable": 70,
+   "lai": 2.31
+  },
+  {
+   "date": "2026-05-20",
+   "head_fw_g": 606.0,
+   "head_diameter_cm": 17.62,
+   "share_harvestable": 90,
+   "lai": 2.32
+  },
+  {
+   "date": "2026-05-21",
+   "head_fw_g": 655.5,
+   "head_diameter_cm": 18.35,
+   "share_harvestable": 90,
+   "lai": 2.33
+  }
+ ],
+ "groups": [
+  {
+   "group": 1,
+   "clock_speed": 1.19,
+   "head_start": "2026-03-31",
+   "harvest_date": "2026-05-16",
+   "clock_progress": 100,
+   "lai": 1.82,
+   "degree_days": 353,
+   "share_to_head": 35.7,
+   "plant_dm_g": 124.8,
+   "head_fw_g": 145.5,
+   "head_diameter_cm": 8.47
+  },
+  {
+   "group": 2,
+   "clock_speed": 1.12,
+   "head_start": "2026-04-01",
+   "harvest_date": "2026-05-17",
+   "clock_progress": 100,
+   "lai": 1.84,
+   "degree_days": 345,
+   "share_to_head": 33.4,
+   "plant_dm_g": 125.0,
+   "head_fw_g": 131.8,
+   "head_diameter_cm": 8.05
+  },
+  {
+   "group": 3,
+   "clock_speed": 1.08,
+   "head_start": "2026-04-02",
+   "harvest_date": "2026-05-17",
+   "clock_progress": 100,
+   "lai": 1.85,
+   "degree_days": 339,
+   "share_to_head": 31.9,
+   "plant_dm_g": 125.2,
+   "head_fw_g": 123.4,
+   "head_diameter_cm": 7.79
+  },
+  {
+   "group": 4,
+   "clock_speed": 1.05,
+   "head_start": "2026-04-03",
+   "harvest_date": "2026-05-18",
+   "clock_progress": 100,
+   "lai": 1.86,
+   "degree_days": 333,
+   "share_to_head": 30.2,
+   "plant_dm_g": 125.3,
+   "head_fw_g": 114.3,
+   "head_diameter_cm": 7.49
+  },
+  {
+   "group": 5,
+   "clock_speed": 1.01,
+   "head_start": "2026-04-04",
+   "harvest_date": "2026-05-18",
+   "clock_progress": 100,
+   "lai": 1.88,
+   "degree_days": 323,
+   "share_to_head": 27.5,
+   "plant_dm_g": 125.5,
+   "head_fw_g": 100.2,
+   "head_diameter_cm": 6.99
+  },
+  {
+   "group": 6,
+   "clock_speed": 0.99,
+   "head_start": "2026-04-04",
+   "harvest_date": "2026-05-18",
+   "clock_progress": 100,
+   "lai": 1.88,
+   "degree_days": 323,
+   "share_to_head": 27.5,
+   "plant_dm_g": 125.5,
+   "head_fw_g": 100.2,
+   "head_diameter_cm": 6.99
+  },
+  {
+   "group": 7,
+   "clock_speed": 0.95,
+   "head_start": "2026-04-05",
+   "harvest_date": "2026-05-19",
+   "clock_progress": 100,
+   "lai": 1.89,
+   "degree_days": 313,
+   "share_to_head": 24.1,
+   "plant_dm_g": 125.7,
+   "head_fw_g": 87.8,
+   "head_diameter_cm": 6.53
+  },
+  {
+   "group": 8,
+   "clock_speed": 0.92,
+   "head_start": "2026-04-06",
+   "harvest_date": "2026-05-20",
+   "clock_progress": 100,
+   "lai": 1.9,
+   "degree_days": 306,
+   "share_to_head": 21.8,
+   "plant_dm_g": 125.8,
+   "head_fw_g": 79.5,
+   "head_diameter_cm": 6.21
+  },
+  {
+   "group": 9,
+   "clock_speed": 0.88,
+   "head_start": "2026-04-07",
+   "harvest_date": "2026-05-20",
+   "clock_progress": 100,
+   "lai": 1.91,
+   "degree_days": 298,
+   "share_to_head": 19.4,
+   "plant_dm_g": 125.9,
+   "head_fw_g": 70.7,
+   "head_diameter_cm": 5.85
+  },
+  {
+   "group": 10,
+   "clock_speed": 0.81,
+   "head_start": "2026-04-09",
+   "harvest_date": null,
+   "clock_progress": 100,
+   "lai": 1.94,
+   "degree_days": 272,
+   "share_to_head": 13.6,
+   "plant_dm_g": 126.2,
+   "head_fw_g": 49.5,
+   "head_diameter_cm": 4.87
+  }
+ ],
+ "warnings": []
+}

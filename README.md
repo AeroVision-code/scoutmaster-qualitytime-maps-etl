@@ -88,6 +88,49 @@ Then it calibrates the variation map to the measured diameters with a linear fit
 - It uploads the result as a head-size map (`POST /fields/{fieldId}/layers`, layer type `5d21b111-8abb-4e66-8d1e-cd46a3372553`), dated on the WDVI image.
 - It then deletes the older head-size maps of this season (`DELETE /layers/{layerId}`).
 
+## Harvest model (Eyebro, in progress)
+
+Step 5 of `main.py` runs the Lindemann-Zutz broccoli model and stores each run through the API. It needs the API with `model_scenario`, `model_run` and their routes (branch `feature/harvest-forecast-api`); without them the step logs one error and the maps of steps 1 to 4 are not affected.
+
+### Step 5: the forecast
+
+`scripts/harvest_forecast.py`, once per run of the task:
+
+1. **Which calendars:** the broccoli calendars (crop code `2040206`) of the projects with service 8 that are sown or planted on or before the run date and not harvested by then. A harvest on 31 December is a placeholder and doesn't count.
+2. **Which scenarios:** the active ones from `GET model-scenarios`, now `original` and `verdonk`.
+3. **The run date** is yesterday, Dutch time: the last day with measured weather.
+4. **Once a day:** a calendar and scenario that already have a `DONE` run for the run date (`GET model-runs`) are skipped. The task runs every hour, so the first run after the weather is complete makes the forecast, and later runs that day do nothing for that calendar.
+5. **Weather:** `GET calendars/{id}/weather` from the first sow or plant day to 20 days after the run date. Every day up to the run date needs a measured minimum and maximum temperature and radiation; the days after it are the forecast.
+   - **Not complete before 14:00 UTC:** the calendar is skipped without a row, and tried again an hour later.
+   - **Not complete from 14:00 UTC:** the runs are `FAILED` with `WEATHER_INCOMPLETE`. Later runs that day still try again.
+6. **Per scenario:** `POST calendars/{id}/harvest-forecast` with `PENDING`, the model, then `DONE` with the result, or `FAILED` with `MODEL_ERROR` and the technical text.
+
+A failing model, weather call or `POST` never stops the other calendars. A run that stays `PENDING` means the task stopped during it; the next hour runs it again. The log ends with the counts: `done`, `failed`, `skipped_done`, `waiting` and `errors`.
+
+### The model
+
+- **`scripts/harvest_model.py`** is the fixed input and output of a harvest model.
+  - **In:** the planting date, the run date, the measured and forecast weather, the variety, and the settings of a scenario.
+  - **Out:** the result that goes into `model_run.result`: `model_version`, `forecast_until`, `inputs`, `harvest` (first and last harvest day), `days`, `groups` and `warnings`.
+- **`scripts/lindemann_zutz.py`** is the model, ported from `lz_baseline.py` in soildata-analyse.
+  - The first and last harvest day are the first days on which `first_harvest_pct` and `last_harvest_pct` of the plants reach `target_weight_g`.
+  - It returns the field per day from the run date, and the groups on the run date.
+- **`scripts/harvest_model.json`** holds the plants per m² and the clock speed per variety, found by variety code or name. A variety that isn't in it gets `default`, and the result says so in a warning.
+
+The settings of a scenario come from `model_scenario.settings`:
+
+```json
+{ "clock": "thesis", "target_weight_g": 500, "groups": 10, "spread_pct": 11.69, "first_harvest_pct": 20, "last_harvest_pct": 90 }
+```
+
+`clock` is `thesis` (scenario `original`) or `fitted` (scenario `verdonk`, which uses the clock speed of the variety).
+
+Tests, with the example run of a 2026 Ironman planting, and step 5 with fake routes:
+
+```powershell
+python -m unittest discover tests
+```
+
 ## Ids
 
 | What | Id | In |

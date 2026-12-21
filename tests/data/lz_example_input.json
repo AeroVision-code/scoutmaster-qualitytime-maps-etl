@@ -1,0 +1,447 @@
+{
+ "planting_date": "2026-03-10",
+ "run_date": "2026-05-05",
+ "variety": "Ironman",
+ "weather_observed": [
+  {
+   "date": "2026-03-10",
+   "temperature_min": 2.4,
+   "temperature_max": 11.24,
+   "shortwave_radiation_sum": 4.02
+  },
+  {
+   "date": "2026-03-11",
+   "temperature_min": 4.48,
+   "temperature_max": 10.54,
+   "shortwave_radiation_sum": 4.32
+  },
+  {
+   "date": "2026-03-12",
+   "temperature_min": 4.19,
+   "temperature_max": 11.85,
+   "shortwave_radiation_sum": 10.84
+  },
+  {
+   "date": "2026-03-13",
+   "temperature_min": 4.8,
+   "temperature_max": 10.6,
+   "shortwave_radiation_sum": 4.49
+  },
+  {
+   "date": "2026-03-14",
+   "temperature_min": 1.36,
+   "temperature_max": 8.94,
+   "shortwave_radiation_sum": 7.53
+  },
+  {
+   "date": "2026-03-15",
+   "temperature_min": -0.15,
+   "temperature_max": 11.29,
+   "shortwave_radiation_sum": 13.85
+  },
+  {
+   "date": "2026-03-16",
+   "temperature_min": 4.83,
+   "temperature_max": 9.61,
+   "shortwave_radiation_sum": 12.72
+  },
+  {
+   "date": "2026-03-17",
+   "temperature_min": 7.56,
+   "temperature_max": 13.83,
+   "shortwave_radiation_sum": 7.45
+  },
+  {
+   "date": "2026-03-18",
+   "temperature_min": 3.94,
+   "temperature_max": 14.61,
+   "shortwave_radiation_sum": 16.04
+  },
+  {
+   "date": "2026-03-19",
+   "temperature_min": 0.49,
+   "temperature_max": 14.88,
+   "shortwave_radiation_sum": 15.4
+  },
+  {
+   "date": "2026-03-20",
+   "temperature_min": 2.45,
+   "temperature_max": 11.39,
+   "shortwave_radiation_sum": 15.42
+  },
+  {
+   "date": "2026-03-21",
+   "temperature_min": 1.98,
+   "temperature_max": 9.95,
+   "shortwave_radiation_sum": 12.11
+  },
+  {
+   "date": "2026-03-22",
+   "temperature_min": 1.87,
+   "temperature_max": 14.01,
+   "shortwave_radiation_sum": 16.26
+  },
+  {
+   "date": "2026-03-23",
+   "temperature_min": 1.4,
+   "temperature_max": 13.45,
+   "shortwave_radiation_sum": 12.95
+  },
+  {
+   "date": "2026-03-24",
+   "temperature_min": 6.51,
+   "temperature_max": 11.66,
+   "shortwave_radiation_sum": 6.19
+  },
+  {
+   "date": "2026-03-25",
+   "temperature_min": 3.43,
+   "temperature_max": 10.75,
+   "shortwave_radiation_sum": 10.5
+  },
+  {
+   "date": "2026-03-26",
+   "temperature_min": -0.01,
+   "temperature_max": 7.29,
+   "shortwave_radiation_sum": 14.04
+  },
+  {
+   "date": "2026-03-27",
+   "temperature_min": -1.02,
+   "temperature_max": 10.75,
+   "shortwave_radiation_sum": 12.16
+  },
+  {
+   "date": "2026-03-28",
+   "temperature_min": 3,
+   "temperature_max": 9.84,
+   "shortwave_radiation_sum": 13.12
+  },
+  {
+   "date": "2026-03-29",
+   "temperature_min": 0.72,
+   "temperature_max": 9.95,
+   "shortwave_radiation_sum": 11.83
+  },
+  {
+   "date": "2026-03-30",
+   "temperature_min": 2.14,
+   "temperature_max": 10.34,
+   "shortwave_radiation_sum": 15.58
+  },
+  {
+   "date": "2026-03-31",
+   "temperature_min": 1.57,
+   "temperature_max": 11.61,
+   "shortwave_radiation_sum": 13.92
+  },
+  {
+   "date": "2026-04-01",
+   "temperature_min": 4.32,
+   "temperature_max": 12.76,
+   "shortwave_radiation_sum": 12.38
+  },
+  {
+   "date": "2026-04-02",
+   "temperature_min": 1.22,
+   "temperature_max": 9.69,
+   "shortwave_radiation_sum": 5.98
+  },
+  {
+   "date": "2026-04-03",
+   "temperature_min": 1.02,
+   "temperature_max": 11.5,
+   "shortwave_radiation_sum": 7.47
+  },
+  {
+   "date": "2026-04-04",
+   "temperature_min": 5.19,
+   "temperature_max": 15.2,
+   "shortwave_radiation_sum": 15.57
+  },
+  {
+   "date": "2026-04-05",
+   "temperature_min": 4.66,
+   "temperature_max": 14.59,
+   "shortwave_radiation_sum": 15.33
+  },
+  {
+   "date": "2026-04-06",
+   "temperature_min": 1.98,
+   "temperature_max": 12.31,
+   "shortwave_radiation_sum": 20.01
+  },
+  {
+   "date": "2026-04-07",
+   "temperature_min": 2.27,
+   "temperature_max": 14.57,
+   "shortwave_radiation_sum": 20.89
+  },
+  {
+   "date": "2026-04-08",
+   "temperature_min": 5.1,
+   "temperature_max": 18.24,
+   "shortwave_radiation_sum": 19.6
+  },
+  {
+   "date": "2026-04-09",
+   "temperature_min": 7.97,
+   "temperature_max": 19.64,
+   "shortwave_radiation_sum": 13.71
+  },
+  {
+   "date": "2026-04-10",
+   "temperature_min": 3.67,
+   "temperature_max": 11.4,
+   "shortwave_radiation_sum": 16.31
+  },
+  {
+   "date": "2026-04-11",
+   "temperature_min": 5.28,
+   "temperature_max": 16.56,
+   "shortwave_radiation_sum": 8.39
+  },
+  {
+   "date": "2026-04-12",
+   "temperature_min": 4.43,
+   "temperature_max": 14.49,
+   "shortwave_radiation_sum": 18.73
+  },
+  {
+   "date": "2026-04-13",
+   "temperature_min": 3.05,
+   "temperature_max": 13.46,
+   "shortwave_radiation_sum": 10.3
+  },
+  {
+   "date": "2026-04-14",
+   "temperature_min": 0.93,
+   "temperature_max": 14.78,
+   "shortwave_radiation_sum": 21.59
+  },
+  {
+   "date": "2026-04-15",
+   "temperature_min": 5.77,
+   "temperature_max": 18.99,
+   "shortwave_radiation_sum": 16.28
+  },
+  {
+   "date": "2026-04-16",
+   "temperature_min": 7.21,
+   "temperature_max": 16.2,
+   "shortwave_radiation_sum": 20.73
+  },
+  {
+   "date": "2026-04-17",
+   "temperature_min": 7,
+   "temperature_max": 19.28,
+   "shortwave_radiation_sum": 16.82
+  },
+  {
+   "date": "2026-04-18",
+   "temperature_min": 4.92,
+   "temperature_max": 14.5,
+   "shortwave_radiation_sum": 11.73
+  },
+  {
+   "date": "2026-04-19",
+   "temperature_min": 4.38,
+   "temperature_max": 13.27,
+   "shortwave_radiation_sum": 16.27
+  },
+  {
+   "date": "2026-04-20",
+   "temperature_min": 1.56,
+   "temperature_max": 12.68,
+   "shortwave_radiation_sum": 16.21
+  },
+  {
+   "date": "2026-04-21",
+   "temperature_min": 2.99,
+   "temperature_max": 13.8,
+   "shortwave_radiation_sum": 24.45
+  },
+  {
+   "date": "2026-04-22",
+   "temperature_min": 1.61,
+   "temperature_max": 15.8,
+   "shortwave_radiation_sum": 24.58
+  },
+  {
+   "date": "2026-04-23",
+   "temperature_min": 1.89,
+   "temperature_max": 14.54,
+   "shortwave_radiation_sum": 23.21
+  },
+  {
+   "date": "2026-04-24",
+   "temperature_min": 3.13,
+   "temperature_max": 12.35,
+   "shortwave_radiation_sum": 21.6
+  },
+  {
+   "date": "2026-04-25",
+   "temperature_min": 3.85,
+   "temperature_max": 14.74,
+   "shortwave_radiation_sum": 24.38
+  },
+  {
+   "date": "2026-04-26",
+   "temperature_min": 3.51,
+   "temperature_max": 13.87,
+   "shortwave_radiation_sum": 23.94
+  },
+  {
+   "date": "2026-04-27",
+   "temperature_min": 1.83,
+   "temperature_max": 14.02,
+   "shortwave_radiation_sum": 17.56
+  },
+  {
+   "date": "2026-04-28",
+   "temperature_min": 7.02,
+   "temperature_max": 17.08,
+   "shortwave_radiation_sum": 24.15
+  },
+  {
+   "date": "2026-04-29",
+   "temperature_min": 6.1,
+   "temperature_max": 17.75,
+   "shortwave_radiation_sum": 25.61
+  },
+  {
+   "date": "2026-04-30",
+   "temperature_min": 7.63,
+   "temperature_max": 19.49,
+   "shortwave_radiation_sum": 25.91
+  },
+  {
+   "date": "2026-05-01",
+   "temperature_min": 9.9,
+   "temperature_max": 23.12,
+   "shortwave_radiation_sum": 26.09
+  },
+  {
+   "date": "2026-05-02",
+   "temperature_min": 7.99,
+   "temperature_max": 20.02,
+   "shortwave_radiation_sum": 19.5
+  },
+  {
+   "date": "2026-05-03",
+   "temperature_min": 10.64,
+   "temperature_max": 17.19,
+   "shortwave_radiation_sum": 8.54
+  },
+  {
+   "date": "2026-05-04",
+   "temperature_min": 9.78,
+   "temperature_max": 16.42,
+   "shortwave_radiation_sum": 8.25
+  },
+  {
+   "date": "2026-05-05",
+   "temperature_min": 8.19,
+   "temperature_max": 14.35,
+   "shortwave_radiation_sum": 22.66
+  }
+ ],
+ "weather_forecast": [
+  {
+   "date": "2026-05-06",
+   "temperature_min": 6.13,
+   "temperature_max": 15.2,
+   "shortwave_radiation_sum": 18.08
+  },
+  {
+   "date": "2026-05-07",
+   "temperature_min": 3.46,
+   "temperature_max": 16.24,
+   "shortwave_radiation_sum": 26.55
+  },
+  {
+   "date": "2026-05-08",
+   "temperature_min": 7.68,
+   "temperature_max": 18.01,
+   "shortwave_radiation_sum": 25.55
+  },
+  {
+   "date": "2026-05-09",
+   "temperature_min": 6.21,
+   "temperature_max": 17.77,
+   "shortwave_radiation_sum": 24.52
+  },
+  {
+   "date": "2026-05-10",
+   "temperature_min": 5.99,
+   "temperature_max": 15.45,
+   "shortwave_radiation_sum": 19.91
+  },
+  {
+   "date": "2026-05-11",
+   "temperature_min": 3.34,
+   "temperature_max": 11.76,
+   "shortwave_radiation_sum": 17.94
+  },
+  {
+   "date": "2026-05-12",
+   "temperature_min": 4.8,
+   "temperature_max": 12.53,
+   "shortwave_radiation_sum": 15.6
+  },
+  {
+   "date": "2026-05-13",
+   "temperature_min": 4.95,
+   "temperature_max": 13.25,
+   "shortwave_radiation_sum": 19.69
+  },
+  {
+   "date": "2026-05-14",
+   "temperature_min": 3.69,
+   "temperature_max": 13.24,
+   "shortwave_radiation_sum": 17.23
+  },
+  {
+   "date": "2026-05-15",
+   "temperature_min": 4.18,
+   "temperature_max": 11.55,
+   "shortwave_radiation_sum": 13.21
+  },
+  {
+   "date": "2026-05-16",
+   "temperature_min": 4.08,
+   "temperature_max": 13.14,
+   "shortwave_radiation_sum": 12.38
+  },
+  {
+   "date": "2026-05-17",
+   "temperature_min": 7.83,
+   "temperature_max": 14.38,
+   "shortwave_radiation_sum": 9.04
+  },
+  {
+   "date": "2026-05-18",
+   "temperature_min": 6.65,
+   "temperature_max": 15.89,
+   "shortwave_radiation_sum": 20.33
+  },
+  {
+   "date": "2026-05-19",
+   "temperature_min": 6.58,
+   "temperature_max": 16.93,
+   "shortwave_radiation_sum": 13.01
+  },
+  {
+   "date": "2026-05-20",
+   "temperature_min": 12.17,
+   "temperature_max": 17.55,
+   "shortwave_radiation_sum": 16.39
+  },
+  {
+   "date": "2026-05-21",
+   "temperature_min": 11.14,
+   "temperature_max": 19.32,
+   "shortwave_radiation_sum": 24.74
+  }
+ ]
+}

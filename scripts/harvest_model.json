@@ -1,0 +1,18 @@
+{
+  "_about": [
+    "Values per variety for the harvest model: plants per m2 and the clock speed of the fitted clock (1 = the thesis).",
+    "All from one grower, 2021-2026: plants per m2 = the median of 33 plantings (75 cm between the rows), the clock speed fitted on its harvest days. Still to check against the full list.",
+    "A variety is found by its ScoutMaster variety code (codes), else by its name (names, case does not matter). Anything else gets default, with a warning in the result.",
+    "The settings of a scenario are not here but in the table model_scenario."
+  ],
+  "model": "lindemann-zutz",
+  "varieties": {
+    "default":  { "plants_per_m2": 2.9,"clock_speed": 0.4756496839100467 },
+    "Ironman":  { "codes": [], "names": ["Ironman"],  "plants_per_m2": 2.963, "clock_speed": 0.42360679774997895 },
+    "Malibu":   { "codes": [], "names": ["Malibu"],   "plants_per_m2": 2.963, "clock_speed": 0.4153520877615155 },
+    "Koros":    { "codes": [], "names": ["Koros"],    "plants_per_m2": 2.899, "clock_speed": 0.4858960615077101 },
+    "Pharlap":  { "codes": [], "names": ["Pharlap"],  "plants_per_m2": 2.778, "clock_speed": 0.4631367459175138 },
+    "Spinaker": { "codes": [], "names": ["Spinaker"], "plants_per_m2": 2.667, "clock_speed": 0.39495823717402523 },
+    "Titanium": { "codes": [], "names": ["Titanium"], "plants_per_m2": 2.667, "clock_speed": 0.376874233471297 }
+  }
+}

@@ -21,6 +21,7 @@ load_dotenv()
 from libs.scoutmaster_api.scoutmaster.api import ScoutMasterAPI
 from scripts.aws_secrets import get_api_credentials
 from scripts.head_diameter_map import update_head_diameter_map, get_variation_reference
+from scripts.harvest_forecast import ForecastApi, run_step as run_harvest_forecast
 
 # The API login comes from Secrets Manager (scripts/aws_secrets.py), not from SM_CLIENT_ID / SM_CLIENT_SECRET.
 client_id, client_secret = get_api_credentials()
@@ -804,5 +805,23 @@ for _, c in df_cult.iterrows():
     print("\nFIELD:", c["field_name"])
     plant = next((e.get("date") for e in parse_events(c.get("events")) if e.get("event_type") == "plant"), None)
     update_head_diameter_map(SM_API, c["id"], c["field_id"], plant)
+
+
+# ============================================================
+# STEP 5 — harvest forecast
+# ============================================================
+# The harvest model per broccoli calendar and scenario (scripts/harvest_forecast.py), stored through the API as a
+# model run. Once a day per calendar: a calendar that already has a DONE run for yesterday is skipped.
+print("\n🟤 STEP 5")
+
+try:
+    forecast_counts = run_harvest_forecast(
+        ForecastApi(SM_API),
+        [{"id": c["id"], "crop": c["crop"], "events": parse_events(c.get("events"))} for _, c in df_cult.iterrows()],
+    )
+    print(f"\n   forecast: {forecast_counts}")
+except Exception as e:
+    # The routes may not exist yet (API without the forecast), or the scenarios are unreadable: the maps are done.
+    print(f"   ❌ harvest forecast step failed: {type(e).__name__}: {e}")
 
 print(f"\n✅ DONE — {datetime.now(CEST).strftime('%Y-%m-%d %H:%M:%S') + ' CEST'}")
