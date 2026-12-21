@@ -1,4 +1,5 @@
-numpy==2.4.4
+# Below 2.4 for scoutmaster_sentinel_tools (wheels/), which the head-diameter map uses.
+numpy==2.3.5
 pandas==2.3.3
 scipy==1.15.2
 rasterio==1.4.3

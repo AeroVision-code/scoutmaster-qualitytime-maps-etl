@@ -20,6 +20,7 @@ load_dotenv()
 
 from libs.scoutmaster_api.scoutmaster.api import ScoutMasterAPI
 from scripts.aws_secrets import get_api_credentials
+from scripts.head_diameter_map import update_head_diameter_map
 
 # The API login comes from Secrets Manager (scripts/aws_secrets.py), not from SM_CLIENT_ID / SM_CLIENT_SECRET.
 client_id, client_secret = get_api_credentials()
@@ -746,5 +747,18 @@ for _, c in df_cult.iterrows():
             continue
         inflection_date = estimate_t0_date(df_tsum, T0)
         patch_inflection_event(SM_API, c["id"], c["events"], inflection_date, status="predicted", confidence=confidence)
+
+
+# ============================================================
+# STEP 4 — head-diameter map
+# ============================================================
+# The variation map calibrated against the measured head diameters (scripts/head_diameter_map.py), moved here from
+# the sentinel task. Runs for every calendar, also confirmed ones: measurements keep coming in after the inflection.
+print("\n🟣 STEP 4")
+
+for _, c in df_cult.iterrows():
+    print("\nFIELD:", c["field_name"])
+    plant = next((e.get("date") for e in parse_events(c.get("events")) if e.get("event_type") == "plant"), None)
+    update_head_diameter_map(SM_API, c["id"], c["field_id"], plant)
 
 print(f"\n✅ DONE — {datetime.now(CEST).strftime('%Y-%m-%d %H:%M:%S') + ' CEST'}")

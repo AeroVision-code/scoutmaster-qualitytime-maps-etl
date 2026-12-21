@@ -23,6 +23,9 @@ COPY libs/ ./libs/
 # Install dependencies directly (no virtualenv needed)
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+# Calibration and post-processing for the head-diameter map, shared with the sentinel task.
+COPY wheels/ ./wheels/
+RUN pip install --no-cache-dir wheels/scoutmaster_sentinel_tools-*.whl
 # RUN pip install --no-cache-dir --force-reinstall git+https://github.com/AeroVision-code/ScoutMasterAPI-builder.git@main
 
 # Run cron in the foreground
