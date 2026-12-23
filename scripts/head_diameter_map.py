@@ -53,16 +53,6 @@ def _ts(value):
     return pd.to_datetime(value, utc=True).tz_convert(None)
 
 
-def get_variation_reference(SM_API, cultivation_id):
-    """The calendar's reference {cultivation_id, layer_id, created_at, updated_at}, or None."""
-    try:
-        reference = SM_API.cultivations_variation_layer(cultivation_id)
-    except Exception as e:
-        print(f"   ⚠️ could not read the variation map reference: {e}")
-        return None
-    return reference if isinstance(reference, dict) and reference.get("layer_id") else None
-
-
 def head_diameter_samples(SM_API, field_id, since=None):
     """
     The field's head-diameter measurements as points in EPSG:4326: one row per observation with the mean of its
@@ -176,14 +166,14 @@ def write_geotiff(path, head_map, transform, crs):
         dst.descriptions = (HEAD_SIZE_BAND,) * data.shape[0]
 
 
-def update_head_diameter_map(SM_API, cultivation_id, field_id, plant_date):
+def update_head_diameter_map(SM_API, reference, field_id, plant_date):
     """
     Make or refresh the head-diameter map of one calendar. Never raises: a failure is logged and the run goes on.
 
+    reference: the calendar's variation map {layer_id, updated_at, …} (scripts/variation_references.py), or None.
     plant_date: start of the season (str/date) or None.
     """
     try:
-        reference = get_variation_reference(SM_API, cultivation_id)
         if reference is None:
             print("   ⏩ head diameter: no variation map reference")
             return

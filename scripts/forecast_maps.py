@@ -30,7 +30,7 @@ from scipy.stats import rankdata
 
 from scripts import lindemann_zutz
 from scripts.harvest_forecast import growing_broccoli, run_date_for
-from scripts.head_diameter_map import field_boundary, get_variation_reference
+from scripts.head_diameter_map import field_boundary
 
 # The four layer types (ScoutMaster-API migration 20261221130000_harvest_forecast_layer_types), testers only.
 LAYER_TYPES = {
@@ -156,7 +156,7 @@ def existing_dates(SM_API, field_id, layer_type_id):
     return out
 
 
-def update_calendar_maps(SM_API, fapi, c, scenario, run_date, log=print):
+def update_calendar_maps(SM_API, fapi, c, scenario, run_date, references, log=print):
     """
     The maps of one calendar for the run date. Never raises.
 
@@ -178,7 +178,7 @@ def update_calendar_maps(SM_API, fapi, c, scenario, run_date, log=print):
         if not todo:
             log(f"   ⏩ maps {cid}: already made for {run_date}")
             return []
-        reference = get_variation_reference(SM_API, cid)
+        reference = references.get(cid, c.get("project_id"))
         if reference is None:
             log(f"   ⏩ maps {cid}: no variation map")
             return []
@@ -210,12 +210,13 @@ def update_calendar_maps(SM_API, fapi, c, scenario, run_date, log=print):
         return []
 
 
-def run_step(SM_API, fapi, calendars, now_utc=None, log=print):
+def run_step(SM_API, fapi, calendars, references, now_utc=None, log=print):
     """
     The maps of every growing broccoli calendar, from the default scenario.
 
     Args:
-        calendars (list[dict]): {"id", "field_id", "crop", "events"} with the events parsed.
+        calendars (list[dict]): {"id", "project_id", "field_id", "crop", "events"} with the events parsed.
+        references (VariationReferences): The variation map of each calendar.
 
     Returns:
         dict: calendars with maps, and maps uploaded.
@@ -228,7 +229,7 @@ def run_step(SM_API, fapi, calendars, now_utc=None, log=print):
         return {"calendars": 0, "maps": 0}
     counts = {"calendars": 0, "maps": 0}
     for c, _ in growing_broccoli(calendars, run_date):
-        made = update_calendar_maps(SM_API, fapi, c, scenario, run_date, log=log)
+        made = update_calendar_maps(SM_API, fapi, c, scenario, run_date, references, log=log)
         if made:
             counts["calendars"] += 1
             counts["maps"] += len(made)

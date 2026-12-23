@@ -30,7 +30,9 @@ This view is not drawn by hand. It is the `qualitytime` view of the AWS architec
 
 ## How it works
 
-`main.py` runs four steps, in one go, over every calendar of the projects with service 8.
+`main.py` runs four steps, in one go, over the calendars of the projects with service 8. Steps 1, 3 and 4 only do the calendars of **this year**: with a harvest this year or later, so a crop that grows past New Year stays in. Step 2 takes the finished seasons of every year, because it learns the normal curve from them.
+
+Which variation map each calendar has is read once per run, with one request per project (`GET /projects/{projectId}/variation-layers`, `scripts/variation_references.py`). An API without that route is asked per calendar.
 
 ### Start
 
@@ -79,7 +81,7 @@ A `predicted` calendar is calculated again in the next run, with the new images.
 
 ### Step 4: the head-diameter map
 
-`scripts/head_diameter_map.py`, for every calendar, also the confirmed ones, because measurements keep coming in after the inflection point. It makes a map when all of these hold:
+`scripts/head_diameter_map.py`, for every calendar of this year, also the confirmed ones, because measurements keep coming in after the inflection point. It makes a map when all of these hold:
 - the calendar has a variation map reference;
 - there are at least 3 head-diameter measurements this season (parameters 115–124, the mean per observation);
 - the reference or a measurement is newer than the head-diameter map of this season.

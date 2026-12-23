@@ -21,6 +21,7 @@ from rasterio.transform import from_origin
 
 from scripts import forecast_maps as fm
 from scripts import harvest_forecast as hf
+from scripts.variation_references import VariationReferences
 
 DATA = Path(__file__).parent / "data"
 RESULT = json.loads((DATA / "lz_example_result_original.json").read_text(encoding="utf-8"))
@@ -174,7 +175,7 @@ class Step(unittest.TestCase):
 
     def test_four_maps_once_a_day(self):
         sm, api = FakeSm(self.tif, self.field), FakeForecastApi()
-        counts = fm.run_step(sm, api, [CALENDAR], now_utc=AFTERNOON, log=lambda *_: None)
+        counts = fm.run_step(sm, api, [CALENDAR], VariationReferences(sm, []), now_utc=AFTERNOON, log=lambda *_: None)
         self.assertEqual(counts, {"calendars": 1, "maps": 4})
         self.assertEqual(api.asked, (101, RUN_DATE, "lindemann-zutz", "verdonk"))    # the default scenario
         self.assertEqual({t for t, _, _ in sm.uploads}, set(fm.LAYER_TYPES.values()))
@@ -192,37 +193,37 @@ class Step(unittest.TestCase):
         self.assertAlmostEqual(float(inside.min()), 49.5, places=3)   # the least green the last group
 
         # the next hour: nothing again
-        counts = fm.run_step(sm, api, [CALENDAR], now_utc=AFTERNOON + dt.timedelta(hours=1), log=lambda *_: None)
+        counts = fm.run_step(sm, api, [CALENDAR], VariationReferences(sm, []), now_utc=AFTERNOON + dt.timedelta(hours=1), log=lambda *_: None)
         self.assertEqual(counts["maps"], 0)
         self.assertEqual(len(sm.uploads), 4)
 
     def test_no_variation_map_no_maps(self):
         sm = FakeSm(self.tif, self.field, reference=False)
-        counts = fm.run_step(sm, FakeForecastApi(), [CALENDAR], now_utc=AFTERNOON, log=lambda *_: None)
+        counts = fm.run_step(sm, FakeForecastApi(), [CALENDAR], VariationReferences(sm, []), now_utc=AFTERNOON, log=lambda *_: None)
         self.assertEqual((counts["maps"], sm.uploads), (0, []))
 
     def test_no_forecast_no_maps(self):
         sm = FakeSm(self.tif, self.field)
-        counts = fm.run_step(sm, FakeForecastApi(result=None), [CALENDAR], now_utc=AFTERNOON, log=lambda *_: None)
+        counts = fm.run_step(sm, FakeForecastApi(result=None), [CALENDAR], VariationReferences(sm, []), now_utc=AFTERNOON, log=lambda *_: None)
         self.assertEqual((counts["maps"], sm.uploads), (0, []))
 
     def test_harvest_maps_wait_for_a_harvest_date(self):
         sm = FakeSm(self.tif, self.field)
         early = {**RESULT, "harvest": {"first_date": None, "last_date": None}}
-        fm.run_step(sm, FakeForecastApi(result=early), [CALENDAR], now_utc=AFTERNOON, log=lambda *_: None)
+        fm.run_step(sm, FakeForecastApi(result=early), [CALENDAR], VariationReferences(sm, []), now_utc=AFTERNOON, log=lambda *_: None)
         self.assertEqual({t for t, _, _ in sm.uploads}, {fm.LAYER_TYPES[k] for k in fm.HEAD_MAPS})
 
     def test_empty_map_is_not_uploaded(self):
         # no group reaches 500 g within the forecast: the harvest maps have no value at all
         late = {**RESULT, "groups": [{**g, "harvest_date": None} for g in RESULT["groups"]]}
         sm = FakeSm(self.tif, self.field)
-        counts = fm.run_step(sm, FakeForecastApi(result=late), [CALENDAR], now_utc=AFTERNOON, log=lambda *_: None)
+        counts = fm.run_step(sm, FakeForecastApi(result=late), [CALENDAR], VariationReferences(sm, []), now_utc=AFTERNOON, log=lambda *_: None)
         self.assertEqual(counts["maps"], 2)
         self.assertEqual({t for t, _, _ in sm.uploads}, {fm.LAYER_TYPES[k] for k in fm.HEAD_MAPS})
 
     def test_a_failure_does_not_raise(self):
         sm = FakeSm(str(Path(self.tmp) / "missing.tif"), self.field)
-        counts = fm.run_step(sm, FakeForecastApi(), [CALENDAR], now_utc=AFTERNOON, log=lambda *_: None)
+        counts = fm.run_step(sm, FakeForecastApi(), [CALENDAR], VariationReferences(sm, []), now_utc=AFTERNOON, log=lambda *_: None)
         self.assertEqual(counts["maps"], 0)
 
 

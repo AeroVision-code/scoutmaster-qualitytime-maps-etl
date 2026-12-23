@@ -20,7 +20,8 @@ load_dotenv()
 
 from libs.scoutmaster_api.scoutmaster.api import ScoutMasterAPI
 from scripts.aws_secrets import get_api_credentials
-from scripts.head_diameter_map import update_head_diameter_map, get_variation_reference
+from scripts.head_diameter_map import update_head_diameter_map
+from scripts.variation_references import VariationReferences, current_year_calendars
 from scripts.harvest_forecast import ForecastApi, run_step as run_harvest_forecast
 from scripts.forecast_maps import run_step as run_forecast_maps
 
@@ -38,7 +39,7 @@ LAYER_TYPE_ID = "0685e79a-d5ca-43f8-a634-6068bdbacfab"
 # The copied harvest variation map. No longer made: only read as "already done" for crops that have a copy and no
 # reference yet, until backfill_variation_reference.py has run. Remove with that fallback.
 HARVEST_VARIATION_LAYER_TYPE_ID = "a4c30c51-0623-415e-b569-38d43d99d89a"
-# Variation maps are found for every calendar of every project with this service (Eyebro).
+# Variation maps are found for this year's calendars of every project with this service (Eyebro).
 EYEBRO_SERVICE_ID = 8
 # A calendar needs WDVI images of more than this many dates since planting before the curve is fitted.
 MIN_DATES = 7
@@ -191,10 +192,10 @@ def calendar_state(SM_API, c):
       "confirmed"  inflection point confirmed: done
       "predicted"  calculate again with the new images
       "done"       a map without a predicted status: done
-    The map is the reference (GET …/variation-layer). Crops that only have a copy count as done until the backfill
-    has set their reference.
+    The map is the reference (REFERENCES, read once per run). Crops that only have a copy count as done until the
+    backfill has set their reference.
     """
-    reference = get_variation_reference(SM_API, c["id"])
+    reference = REFERENCES.get(c["id"], c["project_id"])
     if reference is not None:
         done_at = reference.get("updated_at")
     else:
@@ -321,13 +322,13 @@ def tsum_at_date(df_tsum, cultivation_id, acquired_at):
 # ============================================================
 # The API keeps which WDVI layer is the harvest variation map of a calendar (cultivation_variation_layer). That WDVI
 # layer is the map: no copy is uploaded. Setting it again with another layer replaces it.
-def set_variation_reference(SM_API, cultivation_id, row):
+def set_variation_reference(cultivation_id, row):
     layer_id = row.get("layer_id")
     if layer_id is None or pd.isna(layer_id):
         print("   ⚠️ no layer id for the image → reference not set")
         return
     try:
-        SM_API.cultivations_set_variation_layer(cultivation_id, int(layer_id))
+        REFERENCES.set(cultivation_id, int(layer_id))
         print(f"   🔗 reference set to WDVI layer {int(layer_id)}")
     except Exception as e:
         print("   ❌ setting the reference failed:", e)
@@ -503,6 +504,13 @@ df_cult["field_id"]   = df_cult["field"].apply(lambda f: f.get("id")   if isinst
 df_cult["field_name"] = df_cult["field"].apply(lambda f: f.get("name") if isinstance(f, dict) else f)
 print(f"📦 cultivations: {len(df_cult)}")
 
+# Steps 1, 3 and 4 only do the calendars of this year. Step 2 learns from the finished seasons, so it takes them all;
+# steps 5 and 6 pick the growing crops themselves.
+df_current = current_year_calendars(df_cult, datetime.now(CEST).year)
+print(f"📅 of this year: {len(df_current)}")
+
+REFERENCES = VariationReferences(SM_API, project_ids)
+
 all_rows = []
 
 # ============================================================
@@ -510,7 +518,7 @@ all_rows = []
 # ============================================================
 print("\n🔵 STEP 1")
 
-for _, c in df_cult.iterrows():
+for _, c in df_current.iterrows():
 
     field_id = c["field_id"]
     field_name = c["field_name"]
@@ -698,7 +706,7 @@ print(f"✅ priors: {len(crop_priors)} crop(s)")
 # ============================================================
 print("\n🟢 STEP 3")
 
-for _, c in df_cult.iterrows():
+for _, c in df_current.iterrows():
 
     field_id = c["field_id"]
     field_name = c["field_name"]
@@ -782,7 +790,7 @@ for _, c in df_cult.iterrows():
 
         status = "confirmed" if confidence >= CONFIRM_CONFIDENCE else "predicted"
         # The WDVI image closest to the inflection point becomes the variation map: a reference, no copy.
-        set_variation_reference(SM_API, c["id"], closest)
+        set_variation_reference(c["id"], closest)
         patch_inflection_event(SM_API, c["id"], c["events"], inflection_date, status=status, confidence=confidence)
 
     else:
@@ -799,13 +807,14 @@ for _, c in df_cult.iterrows():
 # STEP 4 — head-diameter map
 # ============================================================
 # The variation map calibrated against the measured head diameters (scripts/head_diameter_map.py), moved here from
-# the sentinel task. Runs for every calendar, also confirmed ones: measurements keep coming in after the inflection.
+# the sentinel task. Runs for every calendar of this year, also confirmed ones: measurements keep coming in after the
+# inflection.
 print("\n🟣 STEP 4")
 
-for _, c in df_cult.iterrows():
+for _, c in df_current.iterrows():
     print("\nFIELD:", c["field_name"])
     plant = next((e.get("date") for e in parse_events(c.get("events")) if e.get("event_type") == "plant"), None)
-    update_head_diameter_map(SM_API, c["id"], c["field_id"], plant)
+    update_head_diameter_map(SM_API, REFERENCES.get(c["id"], c["project_id"]), c["field_id"], plant)
 
 
 # ============================================================
@@ -815,7 +824,7 @@ for _, c in df_cult.iterrows():
 # model run. Once a day per calendar: a calendar that already has a DONE run for yesterday is skipped.
 print("\n🟤 STEP 5")
 
-forecast_calendars = [{"id": c["id"], "field_id": c["field_id"], "crop": c["crop"],
+forecast_calendars = [{"id": c["id"], "project_id": c["project_id"], "field_id": c["field_id"], "crop": c["crop"],
                        "events": parse_events(c.get("events"))} for _, c in df_cult.iterrows()]
 try:
     forecast_counts = run_harvest_forecast(ForecastApi(SM_API), forecast_calendars)
@@ -833,7 +842,7 @@ except Exception as e:
 print("\n⚫ STEP 6")
 
 try:
-    map_counts = run_forecast_maps(SM_API, ForecastApi(SM_API), forecast_calendars)
+    map_counts = run_forecast_maps(SM_API, ForecastApi(SM_API), forecast_calendars, REFERENCES)
     print(f"\n   maps: {map_counts}")
 except Exception as e:
     print(f"   ❌ forecast maps step failed: {type(e).__name__}: {e}")

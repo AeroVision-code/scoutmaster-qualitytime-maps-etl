@@ -53,6 +53,11 @@ class Cultivations:
         updated_at}, or None when it has none yet."""
         return self._get(f"calendars/{cultivation_id}/variation-layer")
 
+    def project_variation_layers(self, project_id):
+        """The harvest variation maps of every calendar in a project, in one request. Calendars without one are not
+        in the list."""
+        return self._get(f"projects/{project_id}/variation-layers")
+
     def cultivations_set_variation_layer(self, cultivation_id, layer_id):
         """Point a calendar to a WDVI layer of its field as its harvest variation map (admin client only). Making the
         reference the first time and changing it later are the same call; the same layer again changes nothing."""
